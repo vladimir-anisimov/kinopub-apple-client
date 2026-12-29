@@ -19,14 +19,13 @@ struct TabsNavigationView: View {
   @Environment(AuthState.self) var authState: AuthState
   @Environment(NetworkMonitor.self) var network: NetworkMonitor
   @Environment(\.horizontalSizeClass) private var sizeClass
-  /// The TV tab is hidden until it works reliably; Profile has the switch.
-  @AppStorage(AppFeatureFlags.showTVTabKey) private var showTVTab = false
-
   /// Only a TV has the switch (Profile), see `ChromeMetrics.offersTabsOnTop`.
   @AppStorage(AppFeatureFlags.tabsOnTopKey) private var tabsOnTop = false
 
   /// iPad: the tabs are in the sidebar now (reported from inside a tab, where the placement is known).
   @State private var tabsInSidebar = false
+  /// «Я смотрю»: Home's banner and «Библиотека» show the same titles.
+  @State private var watching = WatchingLibraryModel()
 
   var body: some View {
     @Bindable var navigationState = navigationState
@@ -38,7 +37,9 @@ struct TabsNavigationView: View {
       mainTab
       searchTab
       libraryTab
-      if showTVTab { tvTab }
+#if os(tvOS)
+      tvTab
+#endif
       profileTab
 #if !os(tvOS)
       findTab
@@ -46,14 +47,17 @@ struct TabsNavigationView: View {
     }
     .sidebarAdaptableTabs(onTop: tabsOnTop)
     .modifier(StartCover())
-    .onChange(of: showTVTab) { _, shown in
-      if !shown, navigationState.selectedTab == .tv { navigationState.selectedTab = .main }
-    }
     // The sidebar fills the selected row with the tint when it has focus and draws the label white on it: a grey
     // fill keeps «Главная» readable; the tab bar draws the selected name in the tint (the system blue). Inside
     // each tab white is the tint again.
     .tint(tabsInSidebar ? Color(white: 0.45) : PlatformChrome.platformDefault.metrics.selectedTabTint)
-    .minimizesTabBarOnScroll()
+    // Not in «Библиотека»: after a scroll in one part the bar stayed folded in the next one, too short to scroll back.
+    .minimizesTabBarOnScroll(navigationState.selectedTab != .bookmarks)
+    .environment(watching)
+    .onStoppedWatching { watching.remove($0) }
+    .onReceive(NotificationCenter.default.publisher(for: .startedWatching)) { _ in
+      Task { await watching.reload(content: appContext.contentService, actions: appContext.actionsService, fresh: true) }
+    }
     .platformChrome(.resolved(sizeClass: sizeClass))
     // Content scrolling under the bars fades softly into the glass, with no hairline under the toolbar (as in the
     // mockups).
@@ -96,6 +100,8 @@ struct TabsNavigationView: View {
     }
   }
 
+#if os(tvOS)
+  /// The channels: a TV only.
   @TabContentBuilder<NavigationTabs>
   var tvTab: some TabContent<NavigationTabs> {
     Tab("Tab_TV", systemImage: "tv", value: NavigationTabs.tv) {
@@ -103,6 +109,7 @@ struct TabsNavigationView: View {
         .modifier(TabContentTint(inSidebar: $tabsInSidebar))
     }
   }
+#endif
 
   /// Bookmarks and downloads behind one switch (no count on the tab: the running downloads show on the switch).
   @TabContentBuilder<NavigationTabs>

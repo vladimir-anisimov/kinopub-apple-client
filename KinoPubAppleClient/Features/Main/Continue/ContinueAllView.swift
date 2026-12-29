@@ -146,7 +146,7 @@ struct ContinueAllView: View {
                          onPlay: { Task { await model?.opening(item) { await navigationState.play($0, content: appContext.contentService) } } },
                          onOpenPage: { titleNavigation.openPage(TitleSubject(id: item.id, isSeries: item.entry.isSeries,
                                                                              title: item.displayTitle)) },
-                         menu: item.titleMenu(hide: { model?.hide(item) }))
+                         menu: item.titleMenu)
         }
       }
       .padding(.horizontal, screenInset)

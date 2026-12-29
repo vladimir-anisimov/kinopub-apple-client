@@ -4,10 +4,11 @@ import XCTest
 /// Records what the menu entries asked for.
 @MainActor
 final class SpyNavigator: TitleNavigator {
-  enum Event: Equatable { case open(Int), choose(Int) }
+  enum Event: Equatable { case open(Int), choose(Int), stop(Int) }
   private(set) var events: [Event] = []
   func openPage(_ subject: TitleSubject) { events.append(.open(subject.id)) }
   func chooseEpisode(_ subject: TitleSubject) { events.append(.choose(subject.id)) }
+  func stopWatching(_ subject: TitleSubject) { events.append(.stop(subject.id)) }
 }
 
 @MainActor
@@ -30,10 +31,12 @@ final class TitleActionsTests: XCTestCase {
 
   func testExtrasComeAfterTheCommonEntries() {
     let menu = TitleMenu(subject: series, idPrefix: "continueWatching",
-                         extras: [.custom("hide", "Continue_Hide", "eye.slash", role: .destructive) {}])
-    XCTAssertEqual(ids(menu), ["openPage", "chooseEpisode", "hide"])
-    let hide = TitleActions.make(menu, navigation: navigation).last!
-    XCTAssertEqual(TitleActions.identifier(menu, hide), "continueWatching.hide")
+                         stopsWatching: true, extras: [.custom("hideShelf", "NewEpisodes_HideShelf", "eye") {}])
+    XCTAssertEqual(ids(menu), ["openPage", "chooseEpisode", "stopWatching", "hideShelf"])
+    let hide = TitleActions.make(menu, navigation: navigation)[2]
+    XCTAssertEqual(TitleActions.identifier(menu, hide), "continueWatching.stopWatching")
+    if case .button(let run) = hide.kind { run() }
+    XCTAssertEqual(spy.events, [.stop(7)])
   }
 
   func testPosterMenuAddsBookmarksAndShareOnlyWhenGiven() {

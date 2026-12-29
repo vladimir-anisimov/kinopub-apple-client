@@ -42,9 +42,9 @@ class KinoPubUITestCase: XCTestCase {
   /// Sidebar cell on a landscape iPad, tab bar button otherwise. The system remembers whether the sidebar was left
   /// collapsed (tabs then sit in the top capsule and «Загрузки» / «Закладки» only appear under the sidebar toggle),
   /// so a tab that is not visible is looked for after opening the sidebar.
-  /// «Закладки» and «Загрузки» are the two halves of the «Библиотека» tab: opens it and picks the half.
+  /// «Я смотрю», «Закладки» and «Загрузки» are the parts of the «Библиотека» tab: opens it and picks the part.
   func openTab(_ title: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-    let segment = ["Закладки": "library.bookmarks", "Загрузки": "library.downloads"][title]
+    let segment = ["Я смотрю": "library.watching", "Закладки": "library.bookmarks", "Загрузки": "library.downloads"][title]
     openTabItem(segment == nil ? title : "Библиотека", in: app, file: file, line: line)
     if let segment {
       let button = app.buttons[segment].firstMatch

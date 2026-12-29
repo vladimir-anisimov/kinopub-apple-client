@@ -72,7 +72,6 @@ struct AppContext: AppContextProtocol {
     if UserDefaults.standard.bool(forKey: "clearSnapshots") || HangingURLSession.isRequested { SnapshotCache<[String]>.clearAll() }
     if HangingURLSession.isRequested { RecommendationsStore.wipeDiskCache() }
     DesignFixtures.seedIfRequested()
-    if UserDefaults.standard.bool(forKey: "resetContinueHidden") { UserDefaultsContinueHiddenStore().reset(); NewEpisodesHidden.store().reset() }
     #endif
     var authService: AuthorizationService = AuthorizationServiceImpl(apiClient: apiClient,
                                                                      configuration: configuration,

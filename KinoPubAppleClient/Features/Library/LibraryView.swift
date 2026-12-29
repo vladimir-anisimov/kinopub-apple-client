@@ -2,8 +2,8 @@
 //  LibraryView.swift
 //  KinoPubAppleClient
 //
-//  «Библиотека»: bookmarks and downloads behind one switch, as on the board. The two screens keep their own
-//  content and toolbars; this one owns the navigation stack, the title and the switch, and keeps both models alive
+//  «Библиотека»: «Я смотрю», bookmarks and downloads behind one switch. The screens keep their own
+//  content and toolbars; this one owns the navigation stack, the title and the switch, and keeps the models alive
 //  so switching back and forth reloads nothing.
 //
 
@@ -17,6 +17,7 @@ import KinoPubKit
 struct LibraryView: View {
   @Environment(NavigationState.self) private var navigationState: NavigationState
   @Environment(ErrorHandler.self) private var errorHandler: ErrorHandler
+  @Environment(WatchingLibraryModel.self) private var watching
   @Environment(\.appContext) private var appContext
   @Environment(\.chromeMetrics) private var metrics
   /// Downloads being picked for deletion: the bar is theirs.
@@ -36,6 +37,8 @@ struct LibraryView: View {
     NavigationStack(path: $navigationState.bookmarksRoutes) {
       Group {
         switch navigationState.librarySegment {
+        case .watching:
+          WatchingLibraryView(model: watching)
         case .bookmarks:
           BookmarksView(catalog: bookmarksHolder.value, embedded: true)
         case .downloads:
@@ -97,18 +100,19 @@ private struct LibraryBar<Segments: View>: ViewModifier {
   }
 }
 
-/// «Закладки | Скачанное 2»: the app's capsule segments (white picked segment with black text). The number is
+/// «Я смотрю | Закладки | Скачанное 2»: the app's capsule segments (white picked segment with black text). The number is
 /// the downloads still running.
 private struct LibrarySegments: View {
   @Binding var selected: LibrarySegment
   let activeDownloads: Int
-  /// Phone: the two segments share the width (370 × 36), as in the mockup.
+  /// Phone: the segments share the width (370 × 36), as in the mockup.
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(\.chromeMetrics) private var metrics
   private var isStretched: Bool { sizeClass == .compact && !metrics.showsArtHeaders }
 
   var body: some View {
     HStack(spacing: 2) {
+      segment(.watching, title: "Library_Watching", identifier: "library.watching")
       segment(.bookmarks, title: "Bookmarks", identifier: "library.bookmarks")
       segment(.downloads, title: "Library_Downloaded", count: activeDownloads, identifier: "library.downloads")
     }
@@ -138,7 +142,8 @@ private struct LibrarySegments: View {
         }
       }
       .foregroundStyle(isSelected ? Color.black : Color.KinoPub.text)
-      .padding(.horizontal, 14)
+      // Three names have to fit a phone's bar.
+      .padding(.horizontal, sizeClass == .compact ? 10 : 14)
       .frame(maxWidth: isStretched ? .infinity : nil, minHeight: isStretched ? 30 : 36)
       .background { if isSelected { Capsule().fill(Color.white) } }
       .contentShape(Capsule())

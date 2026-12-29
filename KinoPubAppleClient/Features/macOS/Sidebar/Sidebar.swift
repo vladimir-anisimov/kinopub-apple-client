@@ -10,20 +10,18 @@ import SwiftUI
 import KinoPubUI
 
 #if os(macOS)
-/// The Mac sidebar (docs/specs/mac.md §1): Главная, Обзор, ТВ behind its flag, «Библиотека» (Закладки, Загрузки with
+/// The Mac sidebar (docs/specs/mac.md §1): Главная, Обзор, «Библиотека» (Закладки, Загрузки with
 /// the running count, История) and «Аккаунт» at the bottom, which opens Settings. System selection, no accent fill.
 struct Sidebar: View {
   @Binding var selection: NavigationTabs
   /// Running downloads: the badge on «Загрузки».
   let activeDownloads: Int
-  @AppStorage(AppFeatureFlags.showTVTabKey) private var showTVTab = false
   @Environment(\.openSettings) private var openSettings
 
   var body: some View {
     List(selection: selectionBinding) {
       row("Main", "house", .main)
       row("Tab_Discover", "square.grid.2x2", .search)
-      if showTVTab { row("Tab_TV", "tv", .tv) }
       Section("Tab_Library") {
         row("Bookmarks", "bookmark", .bookmarks)
         row("Downloads", "arrow.down.circle", .downloads, badge: activeDownloads)

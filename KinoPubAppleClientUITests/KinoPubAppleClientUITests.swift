@@ -29,53 +29,15 @@ final class KinoPubAppleClientUITests: KinoPubUITestCase {
     }
   }
 
-  /// TV is hidden by default (Profile has a switch); Discover has no search field: search is its own tab.
-  func testTVTabHiddenAndDiscoverTabPresent() throws {
+  /// The channels are on Apple TV only; Discover has no search field: search is its own tab.
+  func testNoTVTabAndDiscoverTabPresent() throws {
     let app = launchApp(["-searchSort", "relevance"]) // a clean filter: the tab remembers the last one
     openTab("Обзор", in: app)
     XCTAssertTrue(element("discover.type.all", in: app).waitForExistence(timeout: uiTimeout), "«Обзор» не открылся")
     XCTAssertFalse(app.searchFields.firstMatch.exists, "В «Обзоре» осталось поле поиска")
     openTab("Поиск", in: app)
     XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: uiTimeout), "Во вкладке «Поиск» нет поля")
-    XCTAssertFalse(app.buttons["ТВ"].exists || app.cells["ТВ"].exists, "Вкладка «ТВ» видна по умолчанию")
-  }
-
-  /// «New episodes» can be switched off in Profile (and back on): off means the shelf is not on Home at all.
-  /// Only an app setting changes, nothing in the account.
-  func testNewEpisodesShelfCanBeSwitchedOffInProfile() throws {
-    let app = launchApp()
-    openTab("Профиль", in: app)
-    let toggle = app.switches["profile.showNewEpisodes"]
-    if !toggle.waitForExistence(timeout: uiTimeout) { scrollMainUntilExists(toggle, in: app) }
-    XCTAssertTrue(toggle.exists, "В Профиле нет переключателя «Новые серии»")
-    defer {
-      // Leave the setting on, its default (the switch lives in Profile, the test may be on Home by now). Restoring
-      // "what it was" kept a shelf switched off by an earlier failed run off for good.
-      openTab("Профиль", in: app)
-      if toggle.waitForExistence(timeout: uiTimeout), (toggle.value as? String) != "1" { flip(toggle) }
-    }
-    if (toggle.value as? String) == "1" { flip(toggle) }
-    XCTAssertEqual(toggle.value as? String, "0")
-    openTab("Главная", in: app)
-    Thread.sleep(forTimeInterval: 3)
-    XCTAssertFalse(element("main.newEpisodes", in: app).exists, "Полка «Новые серии» видна при выключенном переключателе")
-      }
-
-  /// The long-press menu of a card offers hiding the series and hiding the whole shelf.
-  func testNewEpisodesLongPressMenuOffersHideActions() throws {
-    let app = launchApp()
-    openTab("Главная", in: app)
-    let card = element("main.newEpisodes.card", in: app)
-    guard card.waitForExistence(timeout: networkTimeout) else { throw XCTSkip("Нет карточек «Новые серии» (бэкенд или нет новых серий)") }
-    card.press(forDuration: 1.2)
-    XCTAssertTrue(element("newEpisodes.hide", in: app).waitForExistence(timeout: uiTimeout), "В меню карточки нет «Больше не показывать»")
-    XCTAssertTrue(element("newEpisodes.hideShelf", in: app).exists, "В меню карточки нет «Скрыть «Новые серии»»")
-    app.tap() // closes the menu without choosing anything
-  }
-
-  /// A tap in the middle of a Form row hits the label; the switch itself is at the trailing edge.
-  private func flip(_ toggle: XCUIElement) {
-    toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+    XCTAssertFalse(app.buttons["ТВ"].exists || app.cells["ТВ"].exists, "Вкладка «ТВ» осталась")
   }
 
   @discardableResult
@@ -316,43 +278,6 @@ final class KinoPubAppleClientUITests: KinoPubUITestCase {
     XCTAssertLessThanOrEqual(labels.filter { $0.contains("Одиссея") }.count, 1)
   }
 
-  /// A card can be hidden from «Продолжить» (local only, the server history is untouched); the choice survives a
-  /// relaunch, and the Profile row brings the card back.
-  func testHideContinueCardPersistsAndCanBeReset() throws {
-    var app = launchApp(["-resetContinueHidden", "YES"])
-    openTab("Главная", in: app)
-    var cards = app.descendants(matching: .any).matching(identifier: "continueWatching.card")
-    guard cards.firstMatch.waitForExistence(timeout: networkTimeout) else {
-      throw XCTSkip("«Продолжить просмотр» не загрузилось (бэкенд 502/504 или пустая история)")
-    }
-    let label = cards.firstMatch.label
-    cards.firstMatch.press(forDuration: 1.2)
-    let hide = element("continueWatching.hide", in: app)
-    XCTAssertTrue(hide.waitForExistence(timeout: uiTimeout), "Нет пункта «Скрыть» в меню карточки")
-    hide.tap()
-    XCTAssertTrue(waitUntil(timeout: 5) { !cards.matching(NSPredicate(format: "label == %@", label)).firstMatch.exists },
-                  "Карточка «\(label)» осталась после скрытия")
-
-    // Persistence: a fresh launch without the reset flag keeps it hidden.
-    app.terminate()
-    app = launchApp()
-    openTab("Главная", in: app)
-    cards = app.descendants(matching: .any).matching(identifier: "continueWatching.card")
-    guard cards.firstMatch.waitForExistence(timeout: networkTimeout) else { throw XCTSkip("«Продолжить» не загрузилось после перезапуска") }
-    Thread.sleep(forTimeInterval: 6)
-    XCTAssertFalse(cards.matching(NSPredicate(format: "label == %@", label)).firstMatch.exists, "Скрытая карточка вернулась после перезапуска")
-
-    // Reset from Profile brings it back.
-    openTab("Профиль", in: app)
-    let reset = element("profile.resetContinueHidden", in: app)
-    XCTAssertTrue(reset.waitForExistence(timeout: uiTimeout), "Нет строки «Показать скрытые»")
-    XCTAssertTrue(reset.isEnabled, "Строка сброса неактивна, хотя есть скрытая карточка")
-    reset.tap()
-    openTab("Главная", in: app)
-    XCTAssertTrue(cards.matching(NSPredicate(format: "label == %@", label)).firstMatch.waitForExistence(timeout: networkTimeout),
-                  "Карточка не вернулась после сброса")
-  }
-
   // MARK: - 5. Downloads: play a local file and scrub
 
   func testDownloadedEpisodePlaysAndScrubs() throws {
@@ -587,41 +512,6 @@ final class KinoPubAppleClientUITests: KinoPubUITestCase {
     XCTAssertTrue(app.navigationBars["Библиотека"].waitForExistence(timeout: uiTimeout), "После закрытия не вернулись в «Загрузки»")
   }
 
-  /// The sleep timer (scaled to 1 s per minute) pauses playback.
-  func testSleepTimerPausesPlayback() throws {
-    let app = launchApp(["-simulateOffline", "YES", "-sleepTimerSecondsPerMinute", "1"])
-    let player = try openDownloadedParksEpisode(in: app)
-    revealControls(player: player, in: app)
-    let settings = element("player.settings", in: app)
-    XCTAssertTrue(settings.waitForExistence(timeout: uiTimeout), "Нет кнопки настроек плеера")
-    settings.tap()
-    let menu = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Таймер сна")).firstMatch
-    XCTAssertTrue(menu.waitForExistence(timeout: uiTimeout), "В настройках нет таймера сна")
-    menu.tap()
-    for minutes in [10, 15, 20, 30, 60] {
-      XCTAssertTrue(app.buttons["\(minutes) мин"].firstMatch.waitForExistence(timeout: uiTimeout), "Нет пункта «\(minutes) мин» в таймере сна")
-    }
-    let option = app.buttons["15 мин"].firstMatch
-    XCTAssertTrue(option.waitForExistence(timeout: uiTimeout), "Нет пункта «15 мин»")
-    option.tap()
-
-    // 15 "minutes" = 15 s; wait past it, then the position must stand still.
-    Thread.sleep(forTimeInterval: 20)
-    guard let (first, _) = readPlayerTimes(player: player, in: app) else { return XCTFail("Нет времени плеера") }
-    Thread.sleep(forTimeInterval: 3)
-    guard let (second, _) = readPlayerTimes(player: player, in: app) else { return XCTFail("Нет времени плеера") }
-    XCTAssertEqual(first, second, accuracy: 1, "Воспроизведение продолжается после таймера сна")
-  }
-
-  /// A long press must leave the player intact (that 2x is not saved as the user's speed is covered by `SpeedBoostGuard` unit tests).
-  func testLongPressDoesNotChangeSavedSpeed() throws {
-    let app = launchApp(["-simulateOffline", "YES"])
-    let player = try openDownloadedParksEpisode(in: app)
-    player.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.7)).press(forDuration: 1.5)
-    Thread.sleep(forTimeInterval: 1)
-    XCTAssertTrue(player.exists, "Плеер пропал после долгого нажатия")
-  }
-
   // MARK: - 14. People
 
   /// A cast / director pill on the title page opens that person's titles.
@@ -751,55 +641,6 @@ final class KinoPubAppleClientUITests: KinoPubUITestCase {
     card = app.descendants(matching: .any).matching(identifier: "continueWatching.card").firstMatch
     XCTAssertTrue(card.waitForExistence(timeout: 5),
                   "Карточки «Продолжить» не показались из снимка в первые секунды")
-  }
-
-  /// A show can be removed from «Новые серии» (local only); it stays removed after a relaunch and returns after the
-  /// reset in Profile.
-  func testHideNewEpisodesCardPersistsAndCanBeReset() throws {
-    var app = launchApp(["-resetContinueHidden", "YES"])
-    openTab("Главная", in: app)
-    var cards = app.descendants(matching: .any).matching(identifier: "main.newEpisodes.card")
-    guard cards.firstMatch.waitForExistence(timeout: networkTimeout) || scrollMainUntil(cards.firstMatch, in: app) else {
-      throw XCTSkip("«Новые серии» не загрузились (нет начатых сериалов или бэкенд недоступен)")
-    }
-    // The label ends with a changing "+N" counter: match by the title before the first comma.
-    let title = cards.firstMatch.label.components(separatedBy: ",")[0]
-    func card() -> XCUIElement { cards.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch }
-    card().press(forDuration: 1.2)
-    let hide = element("newEpisodes.hide", in: app)
-    XCTAssertTrue(hide.waitForExistence(timeout: uiTimeout), "Нет пункта «Больше не показывать»")
-    hide.tap()
-    XCTAssertTrue(waitUntil(timeout: 5) { !card().exists }, "Карточка «\(title)» осталась после скрытия")
-
-    app.terminate()
-    app = launchApp()
-    openTab("Главная", in: app)
-    cards = app.descendants(matching: .any).matching(identifier: "main.newEpisodes.card")
-    // The shelf loads after a short delay and then makes several requests: give it time.
-    _ = cards.firstMatch.waitForExistence(timeout: networkTimeout)
-    Thread.sleep(forTimeInterval: 6)
-    XCTAssertFalse(card().exists, "Скрытый сериал вернулся после перезапуска")
-
-    openTab("Профиль", in: app)
-    let reset = element("profile.resetContinueHidden", in: app)
-    XCTAssertTrue(reset.waitForExistence(timeout: uiTimeout), "Нет строки «Показать скрытые»")
-    XCTAssertTrue(reset.isEnabled, "Сброс неактивен, хотя есть скрытый сериал")
-    reset.tap()
-    openTab("Главная", in: app)
-    XCTAssertTrue(waitUntil(timeout: networkTimeout) { card().exists || self.scrollMainUntil(card(), in: app) },
-                  "Сериал не вернулся после сброса")
-  }
-
-  /// The new-episodes shelf is either absent or has cards with a "+N" badge.
-  func testNewEpisodesShelfHasCards() throws {
-    let app = launchApp()
-    openTab("Главная", in: app)
-    let card = app.descendants(matching: .any).matching(identifier: "main.newEpisodes.card").firstMatch
-    guard card.waitForExistence(timeout: networkTimeout) || scrollMainUntil(card, in: app, maxSwipes: 2) else {
-      throw XCTSkip("Нет сериалов с непросмотренными сериями")
-    }
-    // The card is one accessibility element: the badge text is part of its label.
-    XCTAssertTrue(card.label.contains("+"), "У карточки нет бейджа «+N»: \(card.label)")
   }
 
   // MARK: - 11. Server-side catalog filters from launch arguments

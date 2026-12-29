@@ -93,19 +93,6 @@ final class PlayerPreferencesTests: XCTestCase {
     XCTAssertNil(memory.selection(forTitle: 2).subtitle)
   }
 
-  // MARK: Speed
-
-  func testSpeedRoundTripAndValidation() {
-    XCTAssertEqual(PlaybackSpeedPreference.load(from: defaults), 1)
-    XCTAssertTrue(PlaybackSpeedPreference.save(1.5, to: defaults))
-    XCTAssertEqual(PlaybackSpeedPreference.load(from: defaults), 1.5)
-    XCTAssertFalse(PlaybackSpeedPreference.save(0, to: defaults))
-    XCTAssertFalse(PlaybackSpeedPreference.save(3, to: defaults))
-    XCTAssertEqual(PlaybackSpeedPreference.load(from: defaults), 1.5)
-    defaults.set(Float(7), forKey: PlaybackSpeedPreference.defaultsKey)
-    XCTAssertEqual(PlaybackSpeedPreference.load(from: defaults), 1)
-  }
-
   // MARK: Resume
 
   func testResumePolicy() {
@@ -130,11 +117,9 @@ final class PlayerPreferencesTests: XCTestCase {
   }
 
   func testCloseSavesPosition() {
-    XCTAssertFalse(PlayerClosePolicy.shouldSavePosition(30, startedOver: false))
-    XCTAssertTrue(PlayerClosePolicy.shouldSavePosition(61, startedOver: false))
-    XCTAssertTrue(PlayerClosePolicy.shouldSavePosition(0, startedOver: true))
-    XCTAssertTrue(PlayerClosePolicy.shouldSavePosition(30, startedOver: true))
-    XCTAssertFalse(PlayerClosePolicy.shouldSavePosition(.nan, startedOver: true))
+    XCTAssertFalse(PlayerClosePolicy.shouldSavePosition(30))
+    XCTAssertTrue(PlayerClosePolicy.shouldSavePosition(61))
+    XCTAssertFalse(PlayerClosePolicy.shouldSavePosition(.nan))
   }
 
   // MARK: Next episode countdown

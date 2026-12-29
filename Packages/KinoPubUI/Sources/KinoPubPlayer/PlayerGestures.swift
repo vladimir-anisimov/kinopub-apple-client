@@ -44,26 +44,3 @@ public enum SeekClamp {
     return value
   }
 }
-
-/// Keeps the temporary 2x of a long press out of the saved playback speed.
-public struct SpeedBoostGuard: Equatable, Sendable {
-  public private(set) var isBoosting = false
-  public private(set) var restoreRate: Float = 1
-  public static let boostRate: Float = 2
-
-  public init() {}
-
-  public mutating func begin(currentRate: Float) {
-    guard !isBoosting else { return }
-    restoreRate = currentRate == 0 ? 1 : currentRate
-    isBoosting = true
-  }
-
-  public mutating func end() -> Float {
-    isBoosting = false
-    return restoreRate
-  }
-
-  /// Rate changes made while boosting must not be stored as the user's speed.
-  public func shouldPersist(rate: Float) -> Bool { !isBoosting }
-}

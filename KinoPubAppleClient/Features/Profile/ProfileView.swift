@@ -324,8 +324,11 @@ struct ProfileView: View {
     SettingsGroup("Profile_Section_Downloads") { DownloadSettingsRows() }
   }
 
+  @ViewBuilder
   private var homeGroup: some View {
-    SettingsGroup("Profile_Section_Home") { HomeSettingsRows() }
+    if metrics.showsNewEpisodes {
+      SettingsGroup("Profile_Section_Home") { HomeSettingsRows() }
+    }
   }
 
   private var appGroup: some View {

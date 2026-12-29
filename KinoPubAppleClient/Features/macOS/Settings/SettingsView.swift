@@ -16,7 +16,6 @@ struct SettingsView: View {
     TabView {
       tab("Profile_Section_Watching", "play.rectangle") { PlaybackSettingsRows() }
       tab("Profile_Section_Downloads", "arrow.down.circle") { DownloadSettingsRows() }
-      tab("Profile_Section_Home", "house") { HomeSettingsRows() }
       tab("Settings_PlayerWindow", "macwindow") {
         SettingsToggle("AlwaysOnTop", isOn: $windowSettings.alwaysOnTop)
       }

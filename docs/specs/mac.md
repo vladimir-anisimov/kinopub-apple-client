@@ -27,7 +27,6 @@ The А/Б choices are still open until the user picks. Defaults below follow the
 - Sidebar content (rewrite `Sidebar.swift`, `List(selection:)` with `Section`s):
   - Главная (`house`) → `.main`
   - Обзор (`square.grid.2x2`) → `.search`
-  - ТВ (`tv`) → `.tv`, only if `AppFeatureFlags.showTVTabKey`
   - Section «Библиотека»:
     - Закладки → `.bookmarks`
     - Загрузки → `.downloads`, with a `.badge(activeCount)`
@@ -106,8 +105,6 @@ Share storage with `ProfileView` through the same `@AppStorage` keys:
 - `WatchStatusStore.enabledKey`
 - `DownloadQualityPreference.defaultsKey`
 - `DownloadManager<DownloadMeta>.wifiOnlyDefaultsKey`
-- `AppFeatureFlags.showNewEpisodesKey`
-- `AppFeatureFlags.showTVTabKey`
 
 Best approach: extract the bodies of `ProfileView`'s `SettingsGroup`s (Просмотр / Загрузки / Главная / Приложение) into small shared views, so iPad and Mac don't drift.
 
@@ -115,7 +112,6 @@ Best approach: extract the bodies of `ProfileView`'s `SettingsGroup`s (Прос�
 |---|---|
 | Воспроизведение (`play.circle`) | Качество (picker + hint `Profile_Row_QualityHint`), Следующая серия автоматически, Метки на постерах. Mac-only section «Окно плеера»: Открывать плеер (В отдельном окне / На весь экран), Плеер поверх всех окон (`alwaysOnTop`), PiP при переходе в другое приложение. |
 | Загрузки (`arrow.down.circle`) | Качество загрузок, Только по Wi‑Fi, Папка загрузок (`~/Movies/KinoPub`, «Изменить…» via `NSOpenPanel`, security-scoped bookmark), occupied/free (`Downloads_StorageUsage`). |
-| Главная (`house`) | Полка «Новые серии», Раздел «ТВ» в панели, Скрытые тайтлы (`Profile_Row_HiddenRestore`). |
 | Приложение (`macwindow`) | Язык (opens System Settings › Language for the app), version (`Bundle.main.appVersionLong`). |
 | Аккаунт (`person.crop.circle`) | Subscription card (`ProfileModel`), История просмотров (selects `.history` in the main window), Отправить логи (`LogExport`), Выйти из аккаунта… (same confirmation as `Profile_Logout_*`). |
 

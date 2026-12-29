@@ -30,8 +30,6 @@ struct NextEpisodeOffer: Equatable {
   let secondsLeft: Int
   /// Fraction of the countdown ring still filled (1 → 0).
   let progress: Double
-  /// `true`: the next episode starts by itself when the countdown ends.
-  let autoplay: Bool
 }
 
 /// Owns the `AVPlayer` of one player screen. All state is touched on the main thread:
@@ -40,8 +38,8 @@ class PlayerManager: ObservableObject {
 
   @Published var isPlaying: Bool = false
   @Published var watchMark: WatchData?
-  /// Position playback was automatically resumed from; while set, the "start over" capsule is visible.
-  @Published var resumedFrom: TimeInterval?
+  /// The position «Продолжить» is about to jump to, checked once the duration is known.
+  var resumeTarget: TimeInterval?
   /// «Продолжить с X» while a start from the beginning (`startIntent == .beginning`) offers the saved position.
   @Published var resumeOffer: TimeInterval?
   /// Playhead when the offer first showed: it goes after `resumeOfferWindow` seconds of playback.
@@ -66,12 +64,9 @@ class PlayerManager: ObservableObject {
   /// Non-nil while the "next episode" card should be visible.
   @Published var nextEpisodeOffer: NextEpisodeOffer?
   @Published var isPictureInPictureActive: Bool = false
-  /// Sleep timer state; changes only through `setSleepTimer`.
-  @Published var sleepTimer = SleepTimerState()
-  /// Transient feedback of a seek / speed gesture; cleared by the view after a moment.
+  /// Transient feedback of a seek gesture; cleared by the view after a moment.
   @Published var gestureHUD: GestureHUD?
   var seekAccumulator = SeekAccumulator()
-  var speedBoost = SpeedBoostGuard()
   /// The item played to its end and nothing follows automatically: the end card is offered.
   /// Only set by the end-of-item notification, so pausing close to the end never shows it.
   @Published var playbackEnded: Bool = false
@@ -81,13 +76,10 @@ class PlayerManager: ObservableObject {
   /// `nil` means automatic (device + network based) choice.
   @Published var selectedQuality: String?
 
-  static let autoplayDefaultsKey = "autoplayNextEpisode"
-
   var endObserver: NSObjectProtocol?
   var statusObservation: NSKeyValueObservation?
   var bufferingObservation: NSKeyValueObservation?
   var rateObservation: NSKeyValueObservation?
-  var defaultRateObservation: NSKeyValueObservation?
   var stallObserver: NSObjectProtocol?
   var failObserver: NSObjectProtocol?
   var selectionObserver: NSObjectProtocol?
@@ -107,8 +99,6 @@ class PlayerManager: ObservableObject {
   var stopped = false
   /// The audio session reference taken in `init` was handed back (`stop()` outside Picture in Picture, or `deinit`).
   var audioSessionReleased = false
-  /// "Start over" was used: the position is stored on close however early it is (0 included).
-  var startedOver = false
   /// Audio session setup, started in `init` off the main thread; the first `play()` waits for it.
   let audioSessionReady: Task<Void, Never>
   /// `true` between `start()` (or an episode switch) and the first `play()`, which waits for the watch mark.
@@ -123,7 +113,7 @@ class PlayerManager: ObservableObject {
   // Periodic tick
   var lastSavedPosition: TimeInterval = 0
   var lastTickPosition: TimeInterval?
-  /// Programmatic seeks are not user scrubbing (which dismisses the "start over" capsule).
+  /// Programmatic seeks are not user scrubbing.
   var ignoreJumpsUntil: Date = .distantPast
 
   // Next episode
@@ -156,6 +146,11 @@ class PlayerManager: ObservableObject {
   /// Playhead position when the end card was triggered.
   var endedAt: TimeInterval?
 
+#if os(iOS)
+  /// The lock screen and the headphones' buttons.
+  private var nowPlaying: PlayerNowPlaying?
+#endif
+
   let selectionMemory = MediaSelectionMemory()
   /// Selection groups of the current item, loaded when it became ready.
   var audibleGroup: AVMediaSelectionGroup?
@@ -172,8 +167,6 @@ class PlayerManager: ObservableObject {
   var appliedSubtitle: AVMediaSelectionOption?
   /// Bumped when the tracks or the picked ones change, so the settings menu redraws.
   @Published var selectionRevision = 0
-  /// The speed the menu shows (the remembered one).
-  @Published var playbackSpeed: Float = PlaybackSpeedPreference.load()
 
   lazy var player: AVPlayer = {
     let url = fileURL
@@ -186,8 +179,6 @@ class PlayerManager: ObservableObject {
 #if os(iOS)
     player.usesExternalPlaybackWhileExternalScreenIsActive = true
 #endif
-    // `play()` starts at `defaultRate`, so the remembered speed survives quality switches, retries and episode changes.
-    player.defaultRate = PlaybackSpeedPreference.load()
     return player
   }()
   var playItem: any PlayableItem
@@ -242,19 +233,8 @@ class PlayerManager: ObservableObject {
         let rate = player.rate
         self.isPlaying = rate > 0
         if rate > 0, self.playbackEnded { self.playbackEnded = false }
-        // Whatever changed the speed (the native AVKit menu included), remember it.
-        if self.speedBoost.shouldPersist(rate: rate), PlaybackSpeedPreference.save(rate) { player.defaultRate = rate }
       }
     }
-    // A speed picked while paused may only change `defaultRate`.
-    defaultRateObservation = player.observe(\.defaultRate, options: [.new]) { [weak self] player, _ in
-      DispatchQueue.main.async {
-        guard let self, !self.speedBoost.isBoosting else { return }
-        PlaybackSpeedPreference.save(player.defaultRate)
-        self.playbackSpeed = PlaybackSpeedPreference.load()
-      }
-    }
-
     observeItem()
     bufferingObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
       DispatchQueue.main.async {
@@ -283,7 +263,6 @@ class PlayerManager: ObservableObject {
     statusObservation?.invalidate()
     bufferingObservation?.invalidate()
     rateObservation?.invalidate()
-    defaultRateObservation?.invalidate()
     player.pause()
     if !audioSessionReleased { PlaybackAudioSession.release(after: audioSessionReady) }
   }
@@ -300,6 +279,9 @@ class PlayerManager: ObservableObject {
       return
     }
     started = true
+#if os(iOS)
+    nowPlaying = PlayerNowPlaying(manager: self)
+#endif
     openInterval = Perf.signposter.beginInterval("player.open", id: Perf.signposter.makeSignpostID())
     // The category must be set before the first `play()`; the setup itself runs off the main thread.
     let sessionReady = audioSessionReady
@@ -330,6 +312,9 @@ class PlayerManager: ObservableObject {
     // Late watch-mark answers, delayed first plays and recovery retries check the generation.
     itemGeneration += 1
     player.pause()
+#if os(iOS)
+    nowPlaying = nil
+#endif
     // Picture in Picture may still own the sound: the session is then handed back in `deinit`.
     if !isPictureInPictureActive, !audioSessionReleased {
       audioSessionReleased = true
@@ -382,8 +367,8 @@ class PlayerManager: ObservableObject {
       let position = self.player.currentTime().seconds
       if let resume = ResumePolicy.resumeTime(saved: saved, duration: duration),
          !position.isFinite || position < 15 {
+        self.resumeTarget = resume
         self.seekWhenReady(to: resume)
-        self.resumedFrom = resume
       }
       self.playIfAwaiting()
     }
@@ -429,25 +414,6 @@ class PlayerManager: ObservableObject {
     player.play()
   }
 
-  // MARK: - Start over capsule
-
-  /// "Start over": jumps back to the beginning and hides the capsule.
-  func startOver() {
-    resumedFrom = nil
-    resumeOffer = nil
-    pendingSeek = nil
-    startedOver = true
-    lastSavedPosition = 0
-    seekWhenReady(to: 0)
-    // The server must forget the old position right away, even if the screen is closed within the first minute.
-    saveWatchMark(time: 0)
-    player.play()
-  }
-
-  func dismissStartOver() {
-    resumedFrom = nil
-  }
-
   // MARK: - Seeking
 
   func seekWhenReady(to seconds: TimeInterval) {
@@ -475,11 +441,9 @@ class PlayerManager: ObservableObject {
   func applyPendingSeek() {
     guard let target = pendingSeek else { return }
     pendingSeek = nil
-    if let resumedFrom, resumedFrom == target,
-       ResumePolicy.resumeTime(saved: target, duration: currentDuration) == nil {
-      self.resumedFrom = nil
-      return
-    }
+    let isResume = resumeTarget == target
+    resumeTarget = nil
+    if isResume, ResumePolicy.resumeTime(saved: target, duration: currentDuration) == nil { return }
     performSeek(to: target)
   }
 
@@ -500,11 +464,7 @@ class PlayerManager: ObservableObject {
       saveWatchMark(time: position)
     }
 
-    // Scrubbing counts as interaction with the player: the "start over" offer is no longer relevant.
     let scrubbed = lastTickPosition.map { Date() > ignoreJumpsUntil && abs(position - $0) > 3 } ?? false
-    if scrubbed, resumedFrom != nil {
-      resumedFrom = nil
-    }
     // «Продолжить с X» goes after a few seconds of playback, on scrubbing, or once the playhead gets there.
     if let offer = resumeOffer {
       if let shownAt = resumeOfferShownAt {
@@ -527,7 +487,6 @@ class PlayerManager: ObservableObject {
     if hasNext != hasNextEpisode { hasNextEpisode = hasNext }
 
     updateNextEpisodeOffer(position: position)
-    updateSleepTimer()
   }
 
   // MARK: - Quality
@@ -561,20 +520,25 @@ class PlayerManager: ObservableObject {
     let item = watchMode == .media
       ? AVPlayerItem(asset: OwnMenusAsset(url: url)) : AVPlayerItem(url: url)
     item.preferredForwardBufferDuration = forwardBuffer
-#if os(iOS) || os(tvOS)
-    item.externalMetadata = itemMetadata
-#endif
+    describe(item)
     return item
   }
 
-  /// Title and «С2 · Э4 · Чужие берега» over the system scrubber (and on the Now Playing screen).
+  /// The title for the system: the info card of a TV; the lock screen on iPhone and iPad.
   func applyTitleMetadata() {
-#if os(iOS) || os(tvOS)
-    player.currentItem?.externalMetadata = itemMetadata
+    if let item = player.currentItem { describe(item) }
+  }
+
+  private func describe(_ item: AVPlayerItem) {
+#if os(tvOS)
+    item.externalMetadata = itemMetadata
+#elseif os(iOS)
+    // Not `externalMetadata`: AVKit would put the title between its bar and our row (`PlayerView.titleBlock` has it).
+    item.nowPlayingInfo = nowPlayingInfo
 #endif
   }
 
-  static func titleMetadata(for item: any PlayableItem, showTitle: String?) -> [AVMetadataItem] {
+  static func titleLines(for item: any PlayableItem, showTitle: String?) -> (title: String?, subtitle: String?) {
     var title: String?
     var subtitle: String?
     switch item {
@@ -596,8 +560,13 @@ class PlayerManager: ObservableObject {
     default:
       break
     }
-    return [(AVMetadataIdentifier.commonIdentifierTitle, title),
-            (AVMetadataIdentifier.iTunesMetadataTrackSubTitle, subtitle)].compactMap { identifier, value in
+    return (title?.isEmpty == false ? title : nil, subtitle?.isEmpty == false ? subtitle : nil)
+  }
+
+  static func titleMetadata(for item: any PlayableItem, showTitle: String?) -> [AVMetadataItem] {
+    let lines = titleLines(for: item, showTitle: showTitle)
+    return [(AVMetadataIdentifier.commonIdentifierTitle, lines.title),
+            (AVMetadataIdentifier.iTunesMetadataTrackSubTitle, lines.subtitle)].compactMap { identifier, value in
       guard let value, !value.isEmpty else { return nil }
       let entry = AVMutableMetadataItem()
       entry.identifier = identifier
@@ -747,5 +716,4 @@ private actor PlaybackAudioSession {
 /// Transient feedback shown over the video after a gesture.
 enum GestureHUD: Equatable {
   case seek(seconds: Int)
-  case speedBoost
 }

@@ -39,7 +39,7 @@ struct MacPlayerWindow: View {
   }
 }
 
-/// AVKit's own Mac view with floating controls: the interim transport until our own controls (step 7).
+/// AVKit's own Mac view with its bar along the bottom, as on iPhone and iPad; our row stands above it.
 /// `onPointerActivity`: the pointer moved or clicked over the video, when AVKit shows its bar. AVPlayerView keeps
 /// those events to itself (SwiftUI's hover never fired), so a local event monitor of the window reports them.
 struct MacAVPlayerView: NSViewRepresentable {
@@ -49,7 +49,8 @@ struct MacAVPlayerView: NSViewRepresentable {
   func makeNSView(context: Context) -> AVPlayerView {
     let view = AVPlayerView()
     view.player = player
-    view.controlsStyle = .floating
+    view.controlsStyle = .inline
+    view.speeds = []
     view.allowsPictureInPicturePlayback = true
     view.showsFullScreenToggleButton = true
     context.coordinator.attach(to: view)

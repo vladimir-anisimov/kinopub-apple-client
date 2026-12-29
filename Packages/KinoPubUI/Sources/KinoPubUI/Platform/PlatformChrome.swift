@@ -191,6 +191,8 @@ public struct ChromeMetrics: Sendable, Equatable {
   public let searchInset: CGFloat?
   /// A setting puts the tabs in a bar at the top centre instead of the sidebar.
   public let offersTabsOnTop: Bool
+  /// The «Новые серии» shelf on Home (and its switch in the settings).
+  public let showsNewEpisodes: Bool
   /// Profile has switches for the player's rarer buttons (a TV shows every one of them in its bar).
   public let offersPlayerButtons: Bool
   /// The filter's sheet on a TV: the system's own is so narrow that the rows touch its edges.
@@ -258,7 +260,7 @@ public struct ChromeMetrics: Sendable, Equatable {
       titleInset = 80; titleMaxWidth = .infinity; showsTitleHero = true; showsPlayerOverlays = false
       posterGridMinimum = 248; posterGridSpacing = 40; posterGridRowSpacing = 50
       offersListLayout = false; chipTextSize = 26
-      searchSplitsKinds = true; searchInset = 40; offersTabsOnTop = true; offersPlayerButtons = true
+      searchSplitsKinds = true; searchInset = 40; offersTabsOnTop = true; showsNewEpisodes = true; offersPlayerButtons = true
       chipHeight = 56; chipPadding = 24; chipFocusRoom = 14; fadesTypeBarEdge = false; discoverSplitsKinds = true
       tileHeight = 170; tileWidth = 300; tileSpacing = 40; collectionCardWidth = 430
       filterSheetSize = CGSize(width: 1100, height: 880)
@@ -289,7 +291,7 @@ public struct ChromeMetrics: Sendable, Equatable {
       titleInset = isPhone ? 20 : 32; titleMaxWidth = 1400; showsTitleHero = false; showsPlayerOverlays = true
       posterGridMinimum = nil; posterGridSpacing = nil; posterGridRowSpacing = nil
       offersListLayout = true; chipTextSize = nil
-      searchSplitsKinds = false; searchInset = nil; offersTabsOnTop = false; offersPlayerButtons = false
+      searchSplitsKinds = false; searchInset = nil; offersTabsOnTop = false; showsNewEpisodes = false; offersPlayerButtons = false
       chipHeight = nil; chipPadding = nil; chipFocusRoom = 0; fadesTypeBarEdge = true; discoverSplitsKinds = true
       tileHeight = isPhone ? 104 : 124; tileWidth = isPhone ? 176 : 220; tileSpacing = isPhone ? 12 : 16
       collectionCardWidth = isPhone ? 300 : 350
@@ -323,7 +325,7 @@ public struct ChromeMetrics: Sendable, Equatable {
       titleInset = 20; titleMaxWidth = 1400; showsTitleHero = false; showsPlayerOverlays = true
       posterGridMinimum = nil; posterGridSpacing = nil; posterGridRowSpacing = nil
       offersListLayout = true; chipTextSize = nil
-      searchSplitsKinds = false; searchInset = nil; offersTabsOnTop = false; offersPlayerButtons = false
+      searchSplitsKinds = false; searchInset = nil; offersTabsOnTop = false; showsNewEpisodes = false; offersPlayerButtons = false
       chipHeight = nil; chipPadding = nil; chipFocusRoom = 0; fadesTypeBarEdge = true; discoverSplitsKinds = false
       tileHeight = nil; tileWidth = nil; tileSpacing = nil; collectionCardWidth = nil
       filterSheetSize = nil

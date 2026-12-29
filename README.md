@@ -12,7 +12,7 @@
 
 - **Big artwork first.** Home, Discover and title pages on iPhone, iPad and Apple TV follow the style of Apple's TV app: full-width banners, large cards, controls on glass.
 - **Every voiceover, by name.** Tracks are listed by studio and kind («LostFilm · Многоголосый») instead of five identical «Russian» rows, the same way on every platform.
-- **Continue Watching you control.** Remove a title and it stays removed on your other devices through iCloud. Start watching it again and it comes back.
+- **Continue Watching you control.** «Not watching» takes a title out on the server, so it is gone in every app on your account.
 - **Offline viewing.** Download movies and episodes on iPhone, iPad and Mac, choosing quality and audio.
 - **Made for a flaky server.** Saved shelves, retries and clear error screens keep the app usable when the backend is slow.
 
@@ -48,11 +48,11 @@ The interface is available in Russian and English.
 
 ### Player
 
-- Quality, audio track, subtitles and playback speed
-- Autoplay of the next episode, and a sleep timer that can stop at the end of an episode
+- Audio track, quality and subtitles
+- The next episode starts by itself
 - AirPlay and Picture in Picture on supported devices
 - Remembers the audio and subtitles you picked for a title
-- On touch screens, double-tap to seek 10 seconds and hold for 2× speed
+- On touch screens, double-tap to seek 10 seconds
 
 <details>
 <summary><b>Mac keyboard shortcuts</b></summary>
@@ -116,8 +116,6 @@ Signing is set up for the maintainer's team, so replace these with your own:
 
 - the team and bundle identifiers of the targets, under **Signing & Capabilities**;
 - for Apple TV, the App Group in `KinoPubTV.entitlements`, `KinoPubTopShelf.entitlements` and `FileTopShelfSnapshotStore.appGroup`. All three must match, or the Top Shelf stays empty.
-
-Sharing removed titles between devices uses iCloud key-value storage. The provisioning profile must include iCloud; without that capability, drop the `ubiquity-kvstore-identifier` entitlement.
 
 </details>
 

@@ -85,7 +85,7 @@ final class ReviewShotsTests: KinoPubUITestCase {
       let tree = XCTAttachment(string: app.debugDescription); tree.lifetime = .keepAlways; add(tree)
     }
     showControls(); shot("20-player-video", app)
-    app.descendants(matching: .any)["player.settings"].tap()
+    app.descendants(matching: .any)["player.quality"].tap()
     Thread.sleep(forTimeInterval: 1); shot("21-player-menu", app)
     app.tap()  // closes the menu
     let rotate = app.descendants(matching: .any)["player.rotate"]

@@ -289,6 +289,38 @@ class MediaItemModel {
 
   var supportsWatchlist: Bool { ["serial", "docuserial", "tvshow"].contains(mediaItem.type) }
 
+  /// Something of the title was watched.
+  var isStarted: Bool {
+    hasSeasons ? episodeStates.values.contains { $0.isWatched || $0.inProgress } : movieState.isWatched || movieState.inProgress
+  }
+
+  /// In «Я смотрю»: started, or a followed show.
+  var isWatching: Bool { isStarted || inWatchlist }
+
+  /// «Буду смотреть»: a show is followed; the server follows no movies, so one is marked as just begun.
+  func startWatching(using actions: UserActionsService) {
+    guard !isWatching else { return }
+    if supportsWatchlist { return toggleWatchlist(using: actions) }
+    let previous = movieState
+    movieState = WatchState(status: 0, time: 1)
+    Task {
+      do {
+        try await actions.markWatch(id: mediaItemId, time: 1, video: mediaItem.videos?.first?.number ?? 1, season: nil)
+        NotificationCenter.default.post(name: .startedWatching, object: mediaItemId)
+      } catch {
+        movieState = previous
+        errorHandler.setError(error)
+      }
+    }
+  }
+
+  /// «Не смотрю» went through on the server.
+  func forgetWatching() {
+    inWatchlist = false
+    movieState = .unwatched
+    episodeStates = episodeStates.mapValues { _ in .unwatched }
+  }
+
   /// Subscribes to / unsubscribes from the show: flips at once, restored when the request fails.
   func toggleWatchlist(using actions: UserActionsService) {
     guard !watchlistToggleInFlight else { return }
@@ -300,6 +332,7 @@ class MediaItemModel {
       do {
         // nil: the server did not say (or writes are blocked): keep what the user sees.
         if let state = try await actions.toggleWatchlist(id: mediaItemId) { inWatchlist = state }
+        NotificationCenter.default.post(name: .startedWatching, object: mediaItemId)
       } catch {
         inWatchlist = previous
         errorHandler.setError(error)

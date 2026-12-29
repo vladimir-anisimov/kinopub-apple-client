@@ -34,7 +34,7 @@ final class KinoPubTVUITests: XCTestCase {
   /// The tabs are at the top and the remote walks across them.
   func testTabsAreOnTopAndTakeFocus() {
     let app = launch()
-    for title in ["Главная", "Обзор", "Библиотека", "Настройки"] {
+    for title in ["Главная", "Обзор", "Библиотека", "ТВ", "Настройки"] {
       XCTAssertTrue(app.buttons[title].firstMatch.waitForExistence(timeout: 15), "Нет вкладки «\(title)»")
     }
     let remote = XCUIRemote.shared
@@ -201,7 +201,7 @@ final class KinoPubTVUITests: XCTestCase {
     XCTAssertFalse(offer.exists, "«Продолжить с …» не ушла")
   }
 
-  /// The transport bar carries the player's own menus: Качество (Авто first), Таймер сна, Серии; «Серии» opens
+  /// The transport bar carries the player's own menus: Качество and Серии; «Серии» opens
   /// the episodes list over the video and Back closes it. Nothing is picked (read-only).
   func testPlayerTransportMenus() {
     let app = openTitleFromHero()
@@ -210,7 +210,7 @@ final class KinoPubTVUITests: XCTestCase {
     XCUIRemote.shared.press(.select)
     XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "player.container").firstMatch
       .waitForExistence(timeout: 10), "Плеер не открылся")
-    for label in ["Качество", "Таймер сна", "Серии"] {
+    for label in ["Качество", "Серии"] {
       XCTAssertTrue(app.cells[label].firstMatch.waitForExistence(timeout: 8), "Нет меню «\(label)» на панели")
     }
     // Show the bar and walk to «Серии» (the bar hides after a while: show it again if needed).
@@ -227,10 +227,6 @@ final class KinoPubTVUITests: XCTestCase {
     }
     XCTAssertTrue(barShown() && episodes.hasFocus, "«Серии» на панели не в фокусе (фокус: \(focusedLabel(app)))")
     XCUIRemote.shared.press(.select)
-    let next = app.cells["Автопереход"].firstMatch
-    XCTAssertTrue(next.waitForExistence(timeout: 5), "Меню «Серии» не открылось")
-    attach(app, "player-menu")
-    XCUIRemote.shared.press(.select)   // «Серии»: the list
     let list = app.descendants(matching: .any).matching(identifier: "player.episodes").firstMatch
     XCTAssertTrue(list.waitForExistence(timeout: 6), "Список серий не открылся")
     attach(app, "player-episodes")

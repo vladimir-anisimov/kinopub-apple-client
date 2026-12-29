@@ -41,6 +41,15 @@ public final class UserActionsServiceImpl: UserActionsService {
     try await apiClient.performRequest(with: WatchingSerialsRequest(), decodingType: WatchingSerialsResponse.self).items
   }
 
+  public func fetchFollowedSerials() async throws -> [WatchingSerial] {
+    try await apiClient.performRequest(with: WatchingSerialsRequest(subscribed: true), decodingType: WatchingSerialsResponse.self).items
+  }
+
+  public func clearHistory(id: Int) async throws {
+    guard !isWriteBlocked() else { return }
+    _ = try await apiClient.performRequest(with: ClearHistoryRequest(id: id), decodingType: EmptyResponseData.self)
+  }
+
   public func fetchWatchingMovies() async throws -> [WatchingMovie] {
     try await apiClient.performRequest(with: WatchingMoviesRequest(), decodingType: WatchingMoviesResponse.self).items
   }

@@ -163,7 +163,9 @@ public class APIClient {
                                     from data: Data,
                                     throwDecodingErrorImmediately: Bool) throws -> T where T: Decodable {
     do {
-      let result = try JSONDecoder().decode(T.self, from: data)
+      // Some calls answer 200 with nothing in it.
+      let isNothingExpected = data.isEmpty && T.self == EmptyResponseData.self
+      let result = try JSONDecoder().decode(T.self, from: isNothingExpected ? Data("{}".utf8) : data)
       return result
     } catch {
       if throwDecodingErrorImmediately {

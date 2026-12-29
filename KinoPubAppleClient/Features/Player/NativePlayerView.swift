@@ -16,6 +16,7 @@ struct NativePlayerView: UIViewControllerRepresentable {
   @ObservedObject var manager: PlayerManager
   /// Any tap on the video (the native controls still get it too).
   var onInteraction: () -> Void
+  var onControlsVisible: (Bool) -> Void = { _ in }
   /// A swipe down on the video closes the player.
   var onSwipeDown: () -> Void = {}
 
@@ -30,8 +31,10 @@ struct NativePlayerView: UIViewControllerRepresentable {
     controller.showsPlaybackControls = true
     controller.allowsPictureInPicturePlayback = true
     controller.canStartPictureInPictureAutomaticallyFromInline = true
-    controller.updatesNowPlayingInfoCenter = true
-    // Speed lives in our settings menu with everything else; the audio and subtitles too.
+    controller.updatesNowPlayingInfoCenter = false  // `PlayerNowPlaying`
+    // Its «…» stood under our row on a paused video.
+    controller.allowsVideoFrameAnalysis = false
+    // No speed button.
     controller.speeds = []
     // Observes taps without taking them from AVKit, so our overlay can appear together with the native controls.
     let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap))
@@ -45,11 +48,6 @@ struct NativePlayerView: UIViewControllerRepresentable {
     doubleTap.numberOfTapsRequired = 2
     doubleTap.delegate = context.coordinator
     controller.view.addGestureRecognizer(doubleTap)
-    // Holding anywhere plays at 2x until released.
-    let hold = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleHold(_:)))
-    hold.minimumPressDuration = 0.4
-    hold.delegate = context.coordinator
-    controller.view.addGestureRecognizer(hold)
     // Swipe down closes (there are no other vertical gestures; the scrubber and AVKit's controls drag sideways).
     let swipe = UISwipeGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSwipeDown))
     swipe.direction = .down
@@ -66,6 +64,8 @@ struct NativePlayerView: UIViewControllerRepresentable {
       }
     ]
     context.coordinator.onInteraction = onInteraction
+    context.coordinator.onControlsVisible = onControlsVisible
+    context.coordinator.followControls(of: controller)
     return controller
   }
 
@@ -76,15 +76,44 @@ struct NativePlayerView: UIViewControllerRepresentable {
     }
     context.coordinator.onInteraction = onInteraction
     context.coordinator.onSwipeDown = onSwipeDown
+    context.coordinator.onControlsVisible = onControlsVisible
+  }
+
+  static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: Coordinator) {
+    coordinator.stopFollowing()
   }
 
   final class Coordinator: NSObject, AVPlayerViewControllerDelegate, UIGestureRecognizerDelegate {
     private weak var manager: PlayerManager?
     var onInteraction: (() -> Void)?
     var onSwipeDown: (() -> Void)?
+    var onControlsVisible: ((Bool) -> Void)?
+    private var controlsTimer: Timer?
+    private var controlsVisible: Bool?
 
     init(manager: PlayerManager) {
       self.manager = manager
+    }
+
+    /// AVKit on iOS has no callback for its controls, but it hides the status bar exactly while they are hidden.
+    func followControls(of controller: AVPlayerViewController) {
+      let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self, weak controller] timer in
+        MainActor.assumeIsolated {
+          guard let self, let controller else { return timer.invalidate() }
+          let visible = !controller.prefersStatusBarHidden
+          guard visible != self.controlsVisible else { return }
+          self.controlsVisible = visible
+          self.onControlsVisible?(visible)
+        }
+      }
+      controlsTimer = timer
+      // In every mode: the controls come and go while something is being dragged too.
+      RunLoop.main.add(timer, forMode: .common)
+    }
+
+    func stopFollowing() {
+      controlsTimer?.invalidate()
+      controlsTimer = nil
     }
 
     // The player stays embedded in its screen, so there is nothing to dismiss or rebuild around Picture in Picture.
@@ -118,14 +147,6 @@ struct NativePlayerView: UIViewControllerRepresentable {
       let zone = PlayerGestureLayout.zone(x: recognizer.location(in: view).x, width: view.bounds.width)
       manager?.doubleTapSeek(zone: zone)
       onInteraction?()
-    }
-
-    @objc func handleHold(_ recognizer: UILongPressGestureRecognizer) {
-      switch recognizer.state {
-      case .began: manager?.beginSpeedBoost()
-      case .ended, .cancelled, .failed: manager?.endSpeedBoost()
-      default: break
-      }
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {

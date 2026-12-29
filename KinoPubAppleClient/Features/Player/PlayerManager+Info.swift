@@ -9,10 +9,14 @@ import AVFoundation
 import Foundation
 import KinoPubBackend
 import KinoPubUI
+import MediaPlayer
 
 extension PlayerManager {
   /// The movie playing, or the show of the episode once it is loaded.
   var infoTitle: MediaItem? { (playItem as? MediaItem) ?? catalogItem }
+
+  /// «Пацаны» and «Сезон 2, серия 4 · Чужие берега».
+  var titleLines: (title: String?, subtitle: String?) { Self.titleLines(for: playItem, showTitle: catalogTitle) }
 
   /// Loads what the card needs (a TV shows it under the video).
   func loadInfo() {
@@ -33,7 +37,17 @@ extension PlayerManager {
     }
   }
 
-#if os(iOS) || os(tvOS)
+#if os(iOS)
+  var nowPlayingInfo: [String: Any] {
+    let lines = titleLines
+    var info: [String: Any] = [:]
+    if let title = lines.title { info[MPMediaItemPropertyTitle] = title }
+    if let subtitle = lines.subtitle { info[MPMediaItemPropertyArtist] = subtitle }
+    return info
+  }
+#endif
+
+#if os(tvOS)
   /// Everything the system shows about the item: its title and, once known, the card's text and poster.
   var itemMetadata: [AVMetadataItem] {
     var items = Self.titleMetadata(for: playItem, showTitle: catalogTitle)

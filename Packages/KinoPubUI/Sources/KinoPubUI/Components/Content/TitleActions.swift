@@ -73,6 +73,8 @@ public struct TitleAction: Identifiable {
 public protocol TitleNavigator: AnyObject {
   func openPage(_ subject: TitleSubject)
   func chooseEpisode(_ subject: TitleSubject)
+  /// Asks first: what was watched of the title is lost.
+  func stopWatching(_ subject: TitleSubject)
 }
 
 /// How «Открыть страницу» and «Выбрать серию» navigate; installed once above every tab's stack. Equal when it is
@@ -96,6 +98,7 @@ public struct TitleNavigation: Equatable {
 
   @MainActor public func openPage(_ subject: TitleSubject) { navigator?.openPage(subject) }
   @MainActor public func chooseEpisode(_ subject: TitleSubject) { navigator?.chooseEpisode(subject) }
+  @MainActor public func stopWatching(_ subject: TitleSubject) { navigator?.stopWatching(subject) }
 
   public static func == (lhs: TitleNavigation, rhs: TitleNavigation) -> Bool { lhs.navigatorID == rhs.navigatorID }
 }
@@ -113,15 +116,18 @@ public struct TitleMenu {
   public var addToBookmarks: (() -> Void)?
   /// Posters only: «Поделиться».
   public var shareURL: URL?
+  /// Cards of what is being watched: «Не смотрю».
+  public var stopsWatching: Bool
   /// Screen-specific entries, always after the common ones.
   public var extras: [TitleAction]
 
   public init(subject: TitleSubject, idPrefix: String, addToBookmarks: (() -> Void)? = nil, shareURL: URL? = nil,
-              extras: [TitleAction] = []) {
+              stopsWatching: Bool = false, extras: [TitleAction] = []) {
     self.subject = subject
     self.idPrefix = idPrefix
     self.addToBookmarks = addToBookmarks
     self.shareURL = shareURL
+    self.stopsWatching = stopsWatching
     self.extras = extras
   }
 }
@@ -144,6 +150,9 @@ public enum TitleActions {
     if let url = menu.shareURL {
       list.append(TitleAction(id: "share", title: "MediaItem_Share", systemImage: "square.and.arrow.up",
                               kind: .share(url)))
+    }
+    if menu.stopsWatching {
+      list.append(.custom("stopWatching", "Watching_Stop", "eye.slash", role: .destructive) { navigation.stopWatching(subject) })
     }
     return list + menu.extras
   }

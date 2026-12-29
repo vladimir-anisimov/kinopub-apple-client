@@ -58,8 +58,10 @@ class NavigationState {
   var profileRoutes: [AppRoute] = [] { didSet { divertPlayer(\.profileRoutes) } }
   var findRoutes: [AppRoute] = [] { didSet { divertPlayer(\.findRoutes) } }
   var historyRoutes: [AppRoute] = [] { didSet { divertPlayer(\.historyRoutes) } }
-  /// «Библиотека»: bookmarks or downloads.
-  var librarySegment: LibrarySegment = .bookmarks
+  /// «Библиотека»: «Я смотрю», bookmarks or downloads.
+  var librarySegment: LibrarySegment = .watching
+  /// «Не смотрю» was picked for this title: the window asks whether to go on (`StopWatchingPrompt`).
+  var stoppingWatching: TitleSubject?
   /// The player on screen.
   var player: PlayerPresentation?
   /// Bumped every time the full screen player closes: screens under it refresh watch marks / downloads

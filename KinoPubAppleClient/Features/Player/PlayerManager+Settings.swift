@@ -2,7 +2,7 @@
 //  PlayerManager+Settings.swift
 //  KinoPubAppleClient
 //
-//  What the single settings menu of the player reads and sets: audio tracks, subtitles and speed.
+//  What the menus of the player read and set: audio tracks and subtitles.
 //
 
 import Foundation
@@ -109,17 +109,5 @@ extension PlayerManager {
       item.select(forced, in: group)
     }
     selectionRevision += 1
-  }
-
-  /// Picked in the menu: playing goes on at that speed, a paused player starts at it. It is remembered through
-  /// the rate observers.
-  func setPlaybackSpeed(_ rate: Float) {
-    player.defaultRate = rate
-    if player.rate > 0 { player.rate = rate }
-    playbackSpeed = rate
-  }
-
-  static func speedName(_ rate: Float) -> String {
-    rate.formatted(.number.precision(.fractionLength(0...2))) + "×"
   }
 }

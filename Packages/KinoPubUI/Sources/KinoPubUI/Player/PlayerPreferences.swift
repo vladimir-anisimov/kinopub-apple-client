@@ -2,7 +2,7 @@
 //  PlayerPreferences.swift
 //  KinoPubUI
 //
-//  Pure, Foundation-only player logic (selection memory, speed, resume and next-episode timing),
+//  Pure, Foundation-only player logic (selection memory, resume and next-episode timing),
 //  kept here so it can be unit tested without AVFoundation or the app target.
 //
 
@@ -150,32 +150,6 @@ public struct MediaSelectionMemory {
   static func key(_ titleId: Int) -> String { keyPrefix + String(titleId) }
 }
 
-// MARK: - Playback speed
-
-public enum PlaybackSpeedPreference {
-  public static let defaultsKey = "player.playbackSpeed"
-  /// Speeds offered in the player menu.
-  public static let speeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
-
-  /// The offered speed equal (within rounding) to `rate`, or `nil` for any other rate (e.g. 0 = paused).
-  public static func normalized(_ rate: Float) -> Float? {
-    speeds.first { abs($0 - rate) < 0.01 }
-  }
-
-  public static func load(from defaults: UserDefaults = .standard) -> Float {
-    guard defaults.object(forKey: defaultsKey) != nil else { return 1 }
-    return normalized(defaults.float(forKey: defaultsKey)) ?? 1
-  }
-
-  /// Stores `rate` if it is one of the offered speeds; returns whether it was stored.
-  @discardableResult
-  public static func save(_ rate: Float, to defaults: UserDefaults = .standard) -> Bool {
-    guard let speed = normalized(rate) else { return false }
-    defaults.set(speed, forKey: defaultsKey)
-    return true
-  }
-}
-
 // MARK: - Resume
 
 public enum ResumePolicy {
@@ -199,7 +173,7 @@ public enum ResumePolicy {
 
 /// How the player was asked to start an item.
 public enum PlaybackStart: Equatable, Sendable {
-  /// «Продолжить»: from the saved position (and «С начала» is offered).
+  /// «Продолжить»: from the saved position.
   case resume
   /// Any other start (an episode card, «Случайная серия», the next episode, the episodes panel): from 0:00, with
   /// «Продолжить с X» offered for a few seconds when the episode has a position worth resuming.
@@ -248,11 +222,9 @@ public enum PlayerClosePolicy {
     return position >= duration * finishedFraction
   }
 
-  /// Whether `position` is stored on close. After "start over" every position is stored, 0 included,
-  /// so the server forgets the old one.
-  public static func shouldSavePosition(_ position: TimeInterval, startedOver: Bool) -> Bool {
-    guard position.isFinite, position >= 0 else { return false }
-    return startedOver || position > minimumSavedPosition
+  /// Whether `position` is stored on close.
+  public static func shouldSavePosition(_ position: TimeInterval) -> Bool {
+    position.isFinite && position > minimumSavedPosition
   }
 }
 

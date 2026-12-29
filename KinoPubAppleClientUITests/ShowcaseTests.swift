@@ -82,8 +82,6 @@ final class ShowcaseTests: KinoPubUITestCase {
   func test02_MainShelves() throws {
     let app = launchPortrait()
     goTo("Главная", app)
-    let episodes = scrollTo("main.newEpisodes.card", in: app, maxSwipes: 3)
-    if episodes.waitForExistence(timeout: networkTimeout) { shot("02-main-new-episodes", app) }
     let reco = scrollTo("main.reco.kind", in: app)
     if reco.exists { shot("03-main-recommendations", app) }
   }
@@ -123,20 +121,8 @@ final class ShowcaseTests: KinoPubUITestCase {
     shot("09-person-filmography", app)
   }
 
-  func test07_TV() throws {
-    let app = launchPortrait(["-showTVTab", "YES"])
-    goTo("ТВ", app)
-    let channels = app.buttons.matching(identifier: "tv.channel")
-    guard channels.firstMatch.waitForExistence(timeout: networkTimeout) else { throw XCTSkip("нет каналов") }
-    shot("10-tv-grid", app)
-    channels.firstMatch.tap()
-    _ = element("tv.player", in: app).waitForExistence(timeout: uiTimeout)
-    Thread.sleep(forTimeInterval: 4)
-    shot("11-tv-live-player", app)
-  }
-
   func test08_PlayerFeatures() throws {
-    let app = launchPortrait(["-simulateOffline", "YES", "-sleepTimerSecondsPerMinute", "1"])
+    let app = launchPortrait(["-simulateOffline", "YES"])
     goTo("Загрузки", app)
     let row = app.buttons.matching(NSPredicate(format: "identifier IN %@ AND label CONTAINS %@", ["downloads.single", "downloads.episode"], "Парки и зоны отдыха")).firstMatch
     if !row.waitForExistence(timeout: uiTimeout) {
@@ -156,17 +142,6 @@ final class ShowcaseTests: KinoPubUITestCase {
     XCTAssertTrue(player.exists, "Плеер не открылся")
     revealControls(player: player, in: app)
     shot("13-player-controls", app)
-    let settings = element("player.settings", in: app)
-    let menu = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Таймер сна")).firstMatch
-    if settings.waitForExistence(timeout: uiTimeout) {
-      settings.tap()
-      shot("14a-player-settings-menu", app)
-      _ = menu.waitForExistence(timeout: 3)
-      menu.tap()
-      shot("14-player-sleep-timer-menu", app)
-      let option = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "15 мин")).firstMatch
-      if option.waitForExistence(timeout: 3) { option.tap() } else { app.tap() }
-    }
     player.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.7)).doubleTap()
     Thread.sleep(forTimeInterval: 0.4)
     shot("15-player-double-tap-hud", app)

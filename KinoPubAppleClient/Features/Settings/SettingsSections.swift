@@ -12,17 +12,14 @@ import KinoPubBackend
 import KinoPubKit
 import KinoPubUI
 
-/// «Просмотр»: stream quality, autoplay, poster marks.
+/// «Просмотр»: stream quality, poster marks.
 struct PlaybackSettingsRows: View {
   @AppStorage(StreamQualityPreference.defaultsKey) private var streamQuality = StreamQualityPreference.automatic
-  @AppStorage(PlayerManager.autoplayDefaultsKey) private var autoplayNext = true
   @AppStorage(WatchStatusStore.enabledKey) private var showWatchStatus = true
   @Environment(\.chromeMetrics) private var metrics
 
   var body: some View {
     if metrics.settingsRowsShareCard { qualitySegments } else { qualityMenu }
-    SettingsDivider()
-    SettingsToggle("Profile_Row_Autoplay", isOn: $autoplayNext)
     SettingsDivider()
     SettingsToggle("Profile_Row_Marks", isOn: $showWatchStatus)
       .accessibilityIdentifier("profile.showWatchStatus")
@@ -77,17 +74,9 @@ struct PlaybackSettingsRows: View {
 
 /// «Кнопки плеера»: what stands in a TV's player beside the audio, the subtitles, the quality and the episodes.
 struct PlayerButtonsRows: View {
-  @AppStorage(PlayerButtonFlags.speedKey) private var speed = false
-  @AppStorage(PlayerButtonFlags.sleepTimerKey) private var sleepTimer = false
   @AppStorage(PlayerButtonFlags.pictureInPictureKey) private var pictureInPicture = false
 
   var body: some View {
-    SettingsToggle("Player_Settings_Speed", isOn: $speed)
-      .accessibilityIdentifier("profile.playerSpeed")
-    SettingsDivider()
-    SettingsToggle("Player_SleepTimer", isOn: $sleepTimer)
-      .accessibilityIdentifier("profile.playerSleepTimer")
-    SettingsDivider()
     SettingsToggle("Profile_Row_PictureInPicture", isOn: $pictureInPicture)
       .accessibilityIdentifier("profile.playerPictureInPicture")
   }
@@ -122,56 +111,17 @@ struct DownloadSettingsRows: View {
   }
 }
 
-/// «Главная»: the «Новые серии» shelf, the TV tab, hidden cards.
+/// «Главная»: the tabs on top and the «Новые серии» shelf. Only a TV has either (`ChromeMetrics.showsNewEpisodes`).
 struct HomeSettingsRows: View {
-  @AppStorage(AppFeatureFlags.showTVTabKey) private var showTVTab = false
   @AppStorage(AppFeatureFlags.showNewEpisodesKey) private var showNewEpisodes = true
   @AppStorage(AppFeatureFlags.tabsOnTopKey) private var tabsOnTop = false
-  @Environment(\.chromeMetrics) private var metrics
-  /// How many «Продолжить» cards are hidden on this device; the reset row is disabled at zero.
-  @State private var hiddenCount = 0
 
   var body: some View {
-    Group {
-    if metrics.offersTabsOnTop {
-      SettingsToggle("Profile_Row_TabsOnTop", isOn: $tabsOnTop)
-        .accessibilityIdentifier("profile.tabsOnTop")
-      SettingsDivider()
-    }
+    SettingsToggle("Profile_Row_TabsOnTop", isOn: $tabsOnTop)
+      .accessibilityIdentifier("profile.tabsOnTop")
+    SettingsDivider()
     SettingsToggle("Profile_Row_NewEpisodes", isOn: $showNewEpisodes)
       .accessibilityIdentifier("profile.showNewEpisodes")
-    SettingsDivider()
-    SettingsToggle("Profile_Row_TV", isOn: $showTVTab)
-      .accessibilityIdentifier("profile.showTV")
-    SettingsDivider()
-    // The whole row is the button (a TV draws its focus platter around the row, like the toggles above).
-    Button {
-      HiddenTitles.continueWatching.reset()
-      NewEpisodesHidden.store().reset()
-      hiddenCount = 0
-      NotificationCenter.default.post(name: .continueHiddenChanged, object: nil)
-    } label: {
-      HStack {
-        Text("Profile_Row_Hidden").foregroundStyle(Color.KinoPub.text)
-        Spacer(minLength: 8)
-        Group {
-          if hiddenCount > 0 { Text("Profile_Row_HiddenRestore \(hiddenCount)") } else { Text("Profile_Row_HiddenNone") }
-        }
-        .font(hiddenCount > 0 ? .subheadline.weight(.semibold) : .body)
-        .foregroundStyle(hiddenCount > 0 ? Color.KinoPub.text : Color.KinoPub.subtitle)
-        .padding(.horizontal, hiddenCount > 0 ? 14 : 0)
-        .frame(minHeight: 32)
-        // Nothing hidden: plain grey «Нет», not a dead capsule.
-        .background(Color.white.opacity(hiddenCount > 0 ? 0.12 : 0), in: Capsule())
-      }
-      .frame(minHeight: 52)
-      .contentShape(Rectangle())
-    }
-    .settingsRowButtonStyle()
-    .disabled(hiddenCount == 0)
-    .accessibilityIdentifier("profile.resetContinueHidden")
-    }
-    .onAppear { hiddenCount = HiddenTitles.continueWatching.marks().count + NewEpisodesHidden.store().marks().count }
   }
 }
 

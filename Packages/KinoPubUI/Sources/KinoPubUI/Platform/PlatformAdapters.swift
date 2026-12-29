@@ -391,9 +391,20 @@ public extension View {
   }
 
   /// The phone's tab bar shrinks while scrolling down; nothing to shrink elsewhere.
-  func minimizesTabBarOnScroll() -> some View {
+  func minimizesTabBarOnScroll(_ minimizes: Bool = true) -> some View {
 #if os(iOS)
-    tabBarMinimizeBehavior(.onScrollDown)
+    tabBarMinimizeBehavior(minimizes ? .onScrollDown : .never)
+#else
+    self
+#endif
+  }
+
+  /// The phone's tab bar fades out as this page opens and back in as it closes, along with the page: with SwiftUI's
+  /// `.toolbarVisibility(.hidden, for: .tabBar)` it went and came back with no animation.
+  @ViewBuilder
+  func fadesTabBarOut(_ isActive: Bool) -> some View {
+#if os(iOS)
+    background { TabBarFader(isActive: isActive).accessibilityHidden(true) }
 #else
     self
 #endif
@@ -756,3 +767,58 @@ public struct ArtworkZoomSource {
 public extension EnvironmentValues {
   @Entry var artworkZoomSource: ArtworkZoomSource?
 }
+
+#if os(iOS)
+/// Hides the tab bar while its page is on screen, animated by UIKit.
+private struct TabBarFader: UIViewControllerRepresentable {
+  let isActive: Bool
+
+  func makeUIViewController(context: Context) -> Controller { Controller() }
+
+  func updateUIViewController(_ controller: Controller, context: Context) { controller.isActive = isActive }
+
+  static func dismantleUIViewController(_ controller: Controller, coordinator: ()) { controller.leave() }
+
+  final class Controller: UIViewController {
+    var isActive = false { didSet { if isActive != oldValue { update() } } }
+
+    /// Pages on screen that want no tab bar: one title opened from another keeps it away.
+    private static let pages = NSHashTable<Controller>.weakObjects()
+    private var isOnScreen = false
+    private weak var tabs: UITabBarController?
+
+    override func viewDidLoad() {
+      super.viewDidLoad()
+      view.isUserInteractionEnabled = false
+      view.backgroundColor = .clear
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+      super.viewWillAppear(animated)
+      isOnScreen = true
+      update()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+      super.viewWillDisappear(animated)
+      leave()
+    }
+
+    func leave() {
+      isOnScreen = false
+      update()
+    }
+
+    private func update() {
+      tabs = tabBarController ?? tabs
+      if isOnScreen, isActive { Self.pages.add(self) } else { Self.pages.remove(self) }
+      // The page coming next has not said yet whether it wants the bar.
+      DispatchQueue.main.async { [tabs] in
+        guard let tabs else { return }
+        let hides = !Self.pages.allObjects.isEmpty
+        if tabs.isTabBarHidden != hides { tabs.setTabBarHidden(hides, animated: true) }
+      }
+    }
+  }
+}
+#endif

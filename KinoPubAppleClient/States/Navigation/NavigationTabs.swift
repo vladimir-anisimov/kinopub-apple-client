@@ -7,9 +7,8 @@
 
 import Foundation
 
-/// Switches for unfinished parts of the app. Launch arguments land in UserDefaults too (`-showTVTab YES`).
+/// Switches of a TV's Home. Launch arguments land in UserDefaults too (`-tabsOnTop YES`).
 enum AppFeatureFlags {
-  static let showTVTabKey = "showTVTab"
   /// A TV: the tabs in a bar at the top centre; off means the sidebar.
   static let tabsOnTopKey = "tabsOnTop"
   /// «New episodes» on Home: on by default; off means the shelf is not even created, so it costs no requests.
@@ -18,17 +17,16 @@ enum AppFeatureFlags {
 
 /// The rarer buttons of a TV's player, each switched on in Profile (`ChromeMetrics.offersPlayerButtons`); off at first.
 enum PlayerButtonFlags {
-  static let speedKey = "player.button.speed"
-  static let sleepTimerKey = "player.button.sleepTimer"
   static let pictureInPictureKey = "player.button.pictureInPicture"
 }
 
 enum NavigationTabs {
   case main
+  /// Apple TV only: the channels.
   case tv
   /// «Обзор»: the shelves and the catalog.
   case search
-  /// On iOS the «Библиотека» tab: bookmarks and downloads behind one switch (`LibrarySegment`).
+  /// On iOS the «Библиотека» tab: «Я смотрю», bookmarks and downloads behind one switch (`LibrarySegment`).
   case bookmarks
   /// macOS only: iOS shows downloads inside «Библиотека».
   case downloads
@@ -41,6 +39,7 @@ enum NavigationTabs {
 
 /// What «Библиотека» shows.
 enum LibrarySegment: Hashable {
+  case watching
   case bookmarks
   case downloads
 }

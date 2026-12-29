@@ -121,7 +121,7 @@ struct DownloadsView: View {
         .destructiveTint()
         .disabled(selection.isEmpty)
       }
-    } else {
+    } else if hasOptions {
       ToolbarItem(placement: .primaryTrailing) {
         optionsMenu
       }
@@ -135,6 +135,11 @@ struct DownloadsView: View {
     }
   }
 
+  private var hasOptions: Bool {
+    (metrics.showsArtHeaders && !catalog.isEmpty) || catalog.canPauseAll || catalog.canResumeAll
+  }
+
+  /// «Только Wi‑Fi» is in Profile: here are the downloads themselves.
   private var optionsMenu: some View {
     Menu {
       if metrics.showsArtHeaders, !catalog.isEmpty {
@@ -145,9 +150,6 @@ struct DownloadsView: View {
       }
       if catalog.canResumeAll {
         Button { catalog.resumeAll() } label: { Label("Downloads_ResumeAll", systemImage: "play.circle") }
-      }
-      Toggle(isOn: Binding(get: { catalog.isWiFiOnly }, set: { catalog.setWiFiOnly($0) })) {
-        Label("Downloads_WiFiOnly", systemImage: "wifi")
       }
     } label: {
       Label("Downloads_Options", systemImage: "ellipsis")
@@ -232,15 +234,7 @@ struct DownloadsView: View {
   @ViewBuilder
   private var activeHeader: some View {
     if activeCount > 0 {
-      HStack(alignment: .firstTextBaseline) {
-        sectionTitle("Downloads_ActiveCount \(activeCount)")
-        Spacer()
-        if catalog.isWiFiOnly {
-          Text("Downloads_WiFiOnly")
-            .font(.footnote)
-            .foregroundStyle(Color.KinoPub.subtitle)
-        }
-      }
+      sectionTitle("Downloads_ActiveCount \(activeCount)")
     }
   }
 

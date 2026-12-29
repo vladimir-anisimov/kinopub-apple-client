@@ -21,9 +21,7 @@ struct PlayerNextEpisodeCard: View {
 
   var body: some View {
     HStack(alignment: .center, spacing: 16) {
-      if offer.autoplay {
-        countdownRing
-      }
+      countdownRing
       VStack(alignment: .leading, spacing: 4) {
         Text("Player_NextEpisodeTitle \(episodeTitle)")
           .font(.headline)
@@ -35,7 +33,7 @@ struct PlayerNextEpisodeCard: View {
         }
         HStack(spacing: 10) {
           Button(action: onWatchNow) {
-            Text(offer.autoplay ? "Player_WatchNow" : "Player_NextEpisode")
+            Text("Player_WatchNow")
               .font(.subheadline.weight(.semibold))
               .foregroundStyle(Color.black)
               .padding(.horizontal, 6)

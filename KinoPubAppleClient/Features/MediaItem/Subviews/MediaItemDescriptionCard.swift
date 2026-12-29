@@ -23,6 +23,7 @@ struct MediaItemDescriptionCard: View {
 
   var model: MediaItemModel
   @Environment(\.appContext) private var appContext
+  @Environment(\.titleNavigation) private var titleNavigation
   @Environment(NetworkMonitor.self) private var network: NetworkMonitor
   /// Opens the download sheet (series: episode picker, movie: quality / tracks).
   var onDownload: () -> Void
@@ -555,11 +556,13 @@ struct MediaItemDescriptionCard: View {
         }
         Section {
           MediaItemFoldersMenu(model: model)
+          watchingItem
           watchlistItem
           watchedItem
         }
         Section { shareItem }
       } else {
+        watchingItem
         watchlistItem
         watchedItem
         shareItem
@@ -592,13 +595,34 @@ struct MediaItemDescriptionCard: View {
     }
   }
 
+  /// «Не смотрю» for what is in «Я смотрю», else «Буду смотреть». A show only followed has nothing to lose: no question.
+  @ViewBuilder
+  private var watchingItem: some View {
+    if model.isWatching {
+      Button(role: .destructive) {
+        if model.isStarted {
+          titleNavigation.stopWatching(TitleSubject(id: model.mediaItemId, isSeries: model.supportsWatchlist,
+                                                    title: mediaItem.localizedTitle))
+        } else {
+          model.toggleWatchlist(using: appContext.actionsService)
+        }
+      } label: { Label("Watching_Stop", systemImage: "eye.slash") }
+        .destructiveTint(.destructive)
+        .accessibilityIdentifier("title.stopWatching")
+    } else {
+      Button { model.startWatching(using: appContext.actionsService) } label: { Label("Watchlist_Add", systemImage: "eye") }
+        .accessibilityIdentifier("title.startWatching")
+    }
+  }
+
+  /// Following a show already being watched; until then «Буду смотреть» does it.
   @ViewBuilder
   private var watchlistItem: some View {
-    if model.supportsWatchlist {
+    if model.supportsWatchlist, model.isStarted {
       Toggle(isOn: Binding(get: { model.inWatchlist },
                            set: { _ in model.toggleWatchlist(using: appContext.actionsService) })) {
         // The server's list of followed series, not the «Смотреть позже» folder.
-        Label(metrics.showsArtHeaders ? "Watchlist_Follow" : "Watchlist_Add", systemImage: metrics.showsArtHeaders ? "bell" : "eye")
+        Label("Watchlist_Follow", systemImage: "bell")
       }
       .accessibilityIdentifier("title.watchlist")
     }

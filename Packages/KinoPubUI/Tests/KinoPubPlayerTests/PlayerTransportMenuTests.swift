@@ -48,56 +48,25 @@ final class PlayerTransportMenuTests: XCTestCase {
     XCTAssertEqual(tracks.map(\.ordinal), [1, 2, 3])
   }
 
-  func testSpeedOnlyWhenAskedFor() {
-    XCTAssertNil(group(.speed, PlayerMenuInput(speeds: [1, 1.5])))
-    let speed = group(.speed, PlayerMenuInput(speeds: [1, 1.5], speed: 1.5, includesSpeed: true))!
-    XCTAssertEqual(speed.items.filter(\.isChecked).map(\.action), [.speed(1.5)])
-  }
-
-  func testSleepTimer() {
-    let off = group(.sleepTimer, PlayerMenuInput(isEpisode: true))!
-    XCTAssertFalse(off.isActive)
-    XCTAssertEqual(off.items.map(\.title), PlayerTransportMenu.sleepMinutes.map { .sleepMinutes($0) } + [.sleepEndEpisode])
-    let on = group(.sleepTimer, PlayerMenuInput(sleepTimer: .minutes(20)))!
-    XCTAssertTrue(on.isActive)
-    XCTAssertEqual(on.items.last?.title, .sleepOff)
-    XCTAssertTrue(on.items.last!.isDestructive)
-    XCTAssertTrue(on.items.contains { $0.title == .sleepEndMovie })
-    XCTAssertEqual(on.items.filter(\.isChecked).map(\.action), [.sleepTimer(.minutes(20))])
-  }
-
-  func testSleepTimerCanBeLeftOutUnlessItRuns() {
-    XCTAssertNil(group(.sleepTimer, PlayerMenuInput(includesSleepTimer: false)))
-    XCTAssertNotNil(group(.sleepTimer, PlayerMenuInput(sleepTimer: .minutes(10), includesSleepTimer: false)))
-  }
-
-  func testEpisodesOnlyForSeries() {
-    XCTAssertNil(group(.episodes, PlayerMenuInput()))
-    let noNext = group(.episodes, PlayerMenuInput(isEpisode: true, hasEpisodes: true, autoplayNext: false))!
-    XCTAssertEqual(noNext.items.map(\.title), [.allEpisodes, .autoplay])
-    XCTAssertEqual(noNext.items.last?.action, .autoplay(true))
-    XCTAssertFalse(noNext.items.last!.isChecked)
-    let next = group(.episodes, PlayerMenuInput(isEpisode: true, hasEpisodes: true, hasNextEpisode: true))!
-    XCTAssertEqual(next.items.map(\.title), [.allEpisodes, .nextEpisode, .autoplay])
-  }
-
-  func testEqualInputsGiveEqualMenus() {
-    let input = PlayerMenuInput(qualities: ["1080p"], sleepTimer: .endOfItem, isEpisode: true, hasEpisodes: true)
+  func testAudioThenQualityThenSubtitles() {
+    let input = PlayerMenuInput(qualities: ["1080p", "720p"],
+                                audioTracks: [PlayerAudioTrack(id: 0, title: "Дубляж", language: "Русский"),
+                                              PlayerAudioTrack(id: 1, title: "LostFilm", language: "Русский")],
+                                subtitleTracks: PlayerSubtitleTrack.list([(0, "Русский", nil)], preferred: []))
+    XCTAssertEqual(PlayerTransportMenu.groups(for: input).map(\.kind), [.audio, .quality, .subtitles])
     XCTAssertEqual(PlayerTransportMenu.groups(for: input), PlayerTransportMenu.groups(for: input))
   }
 
   func testPromptPrecedence() {
     XCTAssertNil(PlayerPrompts.current(PlayerPromptInput()))
-    XCTAssertEqual(PlayerPrompts.current(PlayerPromptInput(resumedFrom: 600)), .startOver)
-    XCTAssertEqual(PlayerPrompts.current(PlayerPromptInput(resumedFrom: 600, hasNextOffer: true)), .nextEpisode)
+    XCTAssertEqual(PlayerPrompts.current(PlayerPromptInput(hasNextOffer: true)), .nextEpisode)
     XCTAssertEqual(PlayerPrompts.current(PlayerPromptInput(hasNextOffer: true, playbackEnded: true, hasNextEpisode: true)),
                    .endCard(canPlayNext: true))
     XCTAssertEqual(PlayerPrompts.current(PlayerPromptInput(playbackEnded: true, isPictureInPictureActive: true)), nil)
   }
 
-  func testResumeOfferPromptRanksBelowTheCardsAndAboveStartOver() {
+  func testResumeOfferPromptRanksBelowTheCards() {
     XCTAssertEqual(PlayerPrompts.current(PlayerPromptInput(resumeOffer: 1700)), .resumeOffer(1700))
-    XCTAssertEqual(PlayerPrompts.current(PlayerPromptInput(resumedFrom: 600, resumeOffer: 1700)), .resumeOffer(1700))
     XCTAssertEqual(PlayerPrompts.current(PlayerPromptInput(hasNextOffer: true, resumeOffer: 1700)), .nextEpisode)
     XCTAssertEqual(PlayerPrompts.current(PlayerPromptInput(playbackEnded: true, resumeOffer: 1700)),
                    .endCard(canPlayNext: false))

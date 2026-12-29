@@ -76,6 +76,8 @@ private struct AppRouteDestinations: ViewModifier {
       .navigationDestination(for: AppRoute.self) { route in
         destination(route)
           .homeModels(home)
+          // The tabs belong to the first level only: every pushed screen covers them.
+          .fadesTabBarOut(true)
           .measuresPage()
           .environment(\.zoomOrigin, origin)
           .environment(\.zoomNamespace, zoom)

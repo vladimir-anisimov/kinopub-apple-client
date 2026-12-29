@@ -66,44 +66,21 @@ public struct PlayerSubtitleTrack: Identifiable, Equatable, Sendable {
   }
 }
 
-/// The player's state the menus are built from. No running counters (seconds left), so equal states give equal
-/// menus and the transport bar is not rebuilt on every tick.
+/// The player's state the menus are built from; equal states give equal menus, so the transport bar is not rebuilt.
 public struct PlayerMenuInput: Equatable, Sendable {
   public var qualities: [String]
   public var selectedQuality: String?
-  public var speeds: [Float]
-  public var speed: Float
-  /// The player shows no speed control of its own (the system one covers it otherwise).
-  public var includesSpeed: Bool
-  public var includesSleepTimer: Bool
-  public var sleepTimer: SleepTimerOption?
-  public var isEpisode: Bool
-  public var hasEpisodes: Bool
-  public var hasNextEpisode: Bool
-  public var autoplayNext: Bool
   public var audioTracks: [PlayerAudioTrack]
   public var selectedAudio: Int?
   public var subtitleTracks: [PlayerSubtitleTrack]
   /// nil: off.
   public var selectedSubtitle: Int?
 
-  public init(qualities: [String] = [], selectedQuality: String? = nil, speeds: [Float] = [], speed: Float = 1,
-              includesSpeed: Bool = false, sleepTimer: SleepTimerOption? = nil, isEpisode: Bool = false,
-              hasEpisodes: Bool = false, hasNextEpisode: Bool = false, autoplayNext: Bool = true,
+  public init(qualities: [String] = [], selectedQuality: String? = nil,
               audioTracks: [PlayerAudioTrack] = [], selectedAudio: Int? = nil,
-              subtitleTracks: [PlayerSubtitleTrack] = [], selectedSubtitle: Int? = nil,
-              includesSleepTimer: Bool = true) {
+              subtitleTracks: [PlayerSubtitleTrack] = [], selectedSubtitle: Int? = nil) {
     self.qualities = qualities
     self.selectedQuality = selectedQuality
-    self.speeds = speeds
-    self.speed = speed
-    self.includesSpeed = includesSpeed
-    self.sleepTimer = sleepTimer
-    self.includesSleepTimer = includesSleepTimer
-    self.isEpisode = isEpisode
-    self.hasEpisodes = hasEpisodes
-    self.hasNextEpisode = hasNextEpisode
-    self.autoplayNext = autoplayNext
     self.audioTracks = audioTracks
     self.selectedAudio = selectedAudio
     self.subtitleTracks = subtitleTracks
@@ -114,23 +91,13 @@ public struct PlayerMenuInput: Equatable, Sendable {
 public enum PlayerMenuAction: Hashable, Sendable {
   /// nil: automatic.
   case quality(String?)
-  case speed(Float)
-  /// nil: off.
-  case sleepTimer(SleepTimerOption?)
-  case showEpisodes
-  case nextEpisode
-  case autoplay(Bool)
   case audio(Int)
   /// nil: off.
   case subtitle(Int?)
 }
 
 public enum PlayerMenuTitle: Hashable, Sendable {
-  case quality, speed, sleepTimer, episodes
-  case qualityAuto, qualityLabel(String)
-  case speedValue(Float)
-  case sleepMinutes(Int), sleepEndEpisode, sleepEndMovie, sleepOff
-  case allEpisodes, nextEpisode, autoplay
+  case quality, qualityAuto, qualityLabel(String)
   case audio, audioTrack(String)
   case subtitles, subtitlesOff, subtitleTrack(String)
 }
@@ -139,7 +106,6 @@ public struct PlayerMenuItem: Equatable, Sendable, Identifiable {
   public var id: PlayerMenuAction { action }
   public let title: PlayerMenuTitle
   public let isChecked: Bool
-  public let isDestructive: Bool
   public let action: PlayerMenuAction
   /// The heading it stands under; items of one heading follow each other.
   public var section: PlayerMenuSection?
@@ -150,19 +116,16 @@ public enum PlayerMenuSection: Hashable, Sendable {
   case otherLanguages
 }
 
-/// One menu of the transport bar; it holds items only.
+/// One menu of the player's row; it holds items only.
 public struct PlayerMenuGroup: Equatable, Sendable {
-  public enum Kind: Hashable, Sendable { case audio, subtitles, quality, speed, sleepTimer, episodes }
+  public enum Kind: Hashable, Sendable { case audio, quality, subtitles }
   public let kind: Kind
   public let title: PlayerMenuTitle
-  /// Something in it is on (a running sleep timer).
-  public let isActive: Bool
   public let items: [PlayerMenuItem]
 }
 
 public enum PlayerTransportMenu {
-  public static let sleepMinutes = [10, 15, 20, 30, 60]
-
+  /// In the order they stand in the row: the audio first.
   public static func groups(for input: PlayerMenuInput) -> [PlayerMenuGroup] {
     var groups: [PlayerMenuGroup] = []
     if input.audioTracks.count > 1 {
@@ -176,7 +139,12 @@ public enum PlayerTransportMenu {
           return item
         }
       }
-      groups.append(PlayerMenuGroup(kind: .audio, title: .audio, isActive: false, items: items))
+      groups.append(PlayerMenuGroup(kind: .audio, title: .audio, items: items))
+    }
+    if !input.qualities.isEmpty {
+      let items = [item(.qualityAuto, checked: input.selectedQuality == nil, .quality(nil))]
+        + input.qualities.map { item(.qualityLabel($0), checked: input.selectedQuality == $0, .quality($0)) }
+      groups.append(PlayerMenuGroup(kind: .quality, title: .quality, items: items))
     }
     if !input.subtitleTracks.isEmpty {
       let hasPreferred = input.subtitleTracks.contains(where: \.isPreferred)
@@ -186,44 +154,18 @@ public enum PlayerTransportMenu {
           item.section = hasPreferred && !track.isPreferred ? .otherLanguages : nil
           return item
         }
-      groups.append(PlayerMenuGroup(kind: .subtitles, title: .subtitles, isActive: false, items: items))
-    }
-    if !input.qualities.isEmpty {
-      let items = [item(.qualityAuto, checked: input.selectedQuality == nil, .quality(nil))]
-        + input.qualities.map { item(.qualityLabel($0), checked: input.selectedQuality == $0, .quality($0)) }
-      groups.append(PlayerMenuGroup(kind: .quality, title: .quality, isActive: false, items: items))
-    }
-    if input.includesSpeed, !input.speeds.isEmpty {
-      let items = input.speeds.map { item(.speedValue($0), checked: $0 == input.speed, .speed($0)) }
-      groups.append(PlayerMenuGroup(kind: .speed, title: .speed, isActive: false, items: items))
-    }
-    var sleep = sleepMinutes.map { item(.sleepMinutes($0), checked: input.sleepTimer == .minutes($0), .sleepTimer(.minutes($0))) }
-    sleep.append(item(input.isEpisode ? .sleepEndEpisode : .sleepEndMovie, checked: input.sleepTimer == .endOfItem,
-                      .sleepTimer(.endOfItem)))
-    if input.sleepTimer != nil {
-      sleep.append(PlayerMenuItem(title: .sleepOff, isChecked: false, isDestructive: true, action: .sleepTimer(nil)))
-    }
-    // A running one can always be switched off.
-    if input.includesSleepTimer || input.sleepTimer != nil {
-      groups.append(PlayerMenuGroup(kind: .sleepTimer, title: .sleepTimer, isActive: input.sleepTimer != nil, items: sleep))
-    }
-    if input.hasEpisodes {
-      var items = [item(.allEpisodes, checked: false, .showEpisodes)]
-      if input.hasNextEpisode { items.append(item(.nextEpisode, checked: false, .nextEpisode)) }
-      items.append(item(.autoplay, checked: input.autoplayNext, .autoplay(!input.autoplayNext)))
-      groups.append(PlayerMenuGroup(kind: .episodes, title: .episodes, isActive: false, items: items))
+      groups.append(PlayerMenuGroup(kind: .subtitles, title: .subtitles, items: items))
     }
     return groups
   }
 
   private static func item(_ title: PlayerMenuTitle, checked: Bool, _ action: PlayerMenuAction) -> PlayerMenuItem {
-    PlayerMenuItem(title: title, isChecked: checked, isDestructive: false, action: action)
+    PlayerMenuItem(title: title, isChecked: checked, action: action)
   }
 }
 
 /// The player's state behind its one-off prompts.
 public struct PlayerPromptInput: Equatable, Sendable {
-  public var resumedFrom: TimeInterval?
   /// «Продолжить с X» of a start from the beginning.
   public var resumeOffer: TimeInterval?
   public var hasNextOffer: Bool
@@ -231,9 +173,8 @@ public struct PlayerPromptInput: Equatable, Sendable {
   public var hasNextEpisode: Bool
   public var isPictureInPictureActive: Bool
 
-  public init(resumedFrom: TimeInterval? = nil, hasNextOffer: Bool = false, playbackEnded: Bool = false,
+  public init(hasNextOffer: Bool = false, playbackEnded: Bool = false,
               hasNextEpisode: Bool = false, isPictureInPictureActive: Bool = false, resumeOffer: TimeInterval? = nil) {
-    self.resumedFrom = resumedFrom
     self.resumeOffer = resumeOffer
     self.hasNextOffer = hasNextOffer
     self.playbackEnded = playbackEnded
@@ -242,13 +183,11 @@ public struct PlayerPromptInput: Equatable, Sendable {
   }
 }
 
-/// At most one prompt at a time: the end card, then the next-episode offer, then «Продолжить с X», then
-/// «Начать сначала?».
+/// At most one prompt at a time: the end card, then the next-episode offer, then «Продолжить с X».
 public enum PlayerPrompt: Equatable, Sendable {
   case endCard(canPlayNext: Bool)
   case nextEpisode
   case resumeOffer(TimeInterval)
-  case startOver
 }
 
 public enum PlayerPrompts {
@@ -256,7 +195,6 @@ public enum PlayerPrompts {
     if input.playbackEnded, !input.isPictureInPictureActive { return .endCard(canPlayNext: input.hasNextEpisode) }
     if input.hasNextOffer { return .nextEpisode }
     if let offer = input.resumeOffer, !input.isPictureInPictureActive { return .resumeOffer(offer) }
-    if input.resumedFrom != nil { return .startOver }
     return nil
   }
 }

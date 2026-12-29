@@ -20,6 +20,7 @@ final class TVPlayerSlots {
   private weak var controller: AVPlayerViewController?
   /// What is on screen: reassigning closes an open menu, so the bar is rebuilt only when this changes.
   private var shownGroups: [PlayerMenuGroup]?
+  private var shownNext = false
   private var shownPrompt: PlayerPrompt??
   /// Whether the info card offers the next episode.
   private var infoOffersNext: Bool?
@@ -31,32 +32,23 @@ final class TVPlayerSlots {
     if manager.showId != nil { controller.customInfoViewControllers = [episodesTab(manager)] }
     let defaults = UserDefaults.standard
     controller.allowsPictureInPicturePlayback = defaults.bool(forKey: PlayerButtonFlags.pictureInPictureKey)
-    if defaults.bool(forKey: PlayerButtonFlags.speedKey) {
-      // The system speed control (it follows the player's default rate, which the manager stores).
-      controller.speeds = PlaybackSpeedPreference.speeds.map {
-        AVPlaybackSpeed(rate: $0, localizedName: PlayerManager.speedName($0))
-      }
-    } else {
-      controller.speeds = []
-      // Without the button a speed picked earlier could not be undone.
-      if manager.playbackSpeed != 1 { manager.setPlaybackSpeed(1) }
-      PlaybackSpeedPreference.save(1)
-    }
+    controller.speeds = []
     update(controller, manager: manager)
   }
 
   func update(_ controller: AVPlayerViewController, manager: PlayerManager) {
     let groups = PlayerTransportMenu.groups(for: Self.input(from: manager))
-    if groups != shownGroups {
+    if groups != shownGroups || manager.hasNextEpisode != shownNext {
       shownGroups = groups
-      controller.transportBarCustomMenuItems = groups.map(menu)
+      shownNext = manager.hasNextEpisode
+      controller.transportBarCustomMenuItems = (shownNext ? [nextItem()] : []) + groups.map(menu)
+        + (manager.showId == nil ? [] : [episodesItem()])
     }
     if infoOffersNext != manager.hasNextEpisode {
       infoOffersNext = manager.hasNextEpisode
       controller.infoViewActions = infoActions(offersNext: manager.hasNextEpisode)
     }
-    let prompt = PlayerPrompts.current(PlayerPromptInput(resumedFrom: manager.resumedFrom,
-                                                         hasNextOffer: manager.nextEpisodeOffer != nil,
+    let prompt = PlayerPrompts.current(PlayerPromptInput(hasNextOffer: manager.nextEpisodeOffer != nil,
                                                          playbackEnded: manager.playbackEnded,
                                                          hasNextEpisode: manager.hasNextEpisode,
                                                          resumeOffer: manager.resumeOffer))
@@ -69,34 +61,20 @@ final class TVPlayerSlots {
   static func input(from manager: PlayerManager) -> PlayerMenuInput {
     PlayerMenuInput(qualities: manager.qualities,
                     selectedQuality: manager.selectedQuality,
-                    speeds: PlaybackSpeedPreference.speeds,
-                    speed: manager.playbackSpeed,
-                    includesSpeed: false,
-                    sleepTimer: manager.sleepTimer.option,
-                    isEpisode: manager.isPlayingEpisode,
-                    hasEpisodes: manager.showId != nil,
-                    hasNextEpisode: manager.hasNextEpisode,
-                    autoplayNext: manager.autoplayEnabled,
                     audioTracks: manager.audioOptions,
                     selectedAudio: manager.selectedAudio,
                     subtitleTracks: manager.subtitleOptions,
-                    selectedSubtitle: manager.selectedSubtitle,
-                    includesSleepTimer: UserDefaults.standard.bool(forKey: PlayerButtonFlags.sleepTimerKey))
+                    selectedSubtitle: manager.selectedSubtitle)
   }
 
   // MARK: - Under the video
 
-  /// The buttons of the system's info card (it takes two at most).
+  /// The buttons of the system's info card; it needs none of its own («From Beginning» otherwise).
   private func infoActions(offersNext: Bool) -> [UIAction] {
-    var actions = [UIAction(title: String(localized: "Player_StartOver"), image: Self.infoSymbol("arrow.counterclockwise")) { [weak self] _ in
-      self?.manager?.startOver()
+    guard offersNext else { return [] }
+    return [UIAction(title: String(localized: "Player_NextEpisode"), image: Self.infoSymbol("forward.end.fill")) { [weak self] _ in
+      self?.manager?.skipToNextEpisode()
     }]
-    if offersNext {
-      actions.insert(UIAction(title: String(localized: "Player_NextEpisode"), image: Self.infoSymbol("forward.end.fill")) { [weak self] _ in
-        self?.manager?.skipToNextEpisode()
-      }, at: 0)
-    }
-    return actions
   }
 
   /// The card stretches a symbol to the height of its button: drawn on a larger clear square it stays the size of the
@@ -127,12 +105,23 @@ final class TVPlayerSlots {
 
   // MARK: - Drawing
 
+  private func nextItem() -> UIAction {
+    UIAction(title: String(localized: "Player_NextEpisode"), image: UIImage(systemName: "forward.end.fill")) { [weak self] _ in
+      self?.manager?.skipToNextEpisode()  // mid-episode it keeps the position, not "watched"
+    }
+  }
+
+  private func episodesItem() -> UIAction {
+    UIAction(title: String(localized: "Player_Episodes"), image: UIImage(systemName: "list.bullet")) { [weak self] _ in
+      self?.showEpisodes()
+    }
+  }
+
   private func menu(_ group: PlayerMenuGroup) -> UIMenuElement {
     let menu = UIMenu(title: Self.title(group.title), image: UIImage(systemName: Self.symbol(group.kind)),
                       children: sections(of: group.items))
     // The bar's icon says which track is on without opening the menu.
     if group.kind == .audio || group.kind == .subtitles { menu.subtitle = group.items.first(where: \.isChecked).map { Self.title($0.title) } }
-    if group.isActive { menu.subtitle = String(localized: "Player_Settings_On") }
     return menu
   }
 
@@ -148,7 +137,6 @@ final class TVPlayerSlots {
 
   private func action(_ item: PlayerMenuItem) -> UIAction {
     UIAction(title: Self.title(item.title),
-             attributes: item.isDestructive ? .destructive : [],
              state: item.isChecked ? .on : .off) { [weak self] _ in
       self?.perform(item.action)
     }
@@ -156,8 +144,6 @@ final class TVPlayerSlots {
 
   private func actions(_ prompt: PlayerPrompt) -> [UIAction] {
     switch prompt {
-    case .startOver:
-      return [UIAction(title: String(localized: "Player_StartOver")) { [weak self] _ in self?.manager?.startOver() }]
     case .resumeOffer(let position):
       let clock = MediaItemDescriptionCard.clock(position)
       return [UIAction(title: String(localized: "Player_ResumeFrom \(clock)"),
@@ -183,16 +169,8 @@ final class TVPlayerSlots {
     guard let manager else { return }
     switch action {
     case .quality(let quality): manager.selectQuality(quality)
-    case .speed(let rate): manager.setPlaybackSpeed(rate)
     case .audio(let index): manager.selectAudio(index)
     case .subtitle(let index): manager.selectSubtitle(index)
-    case .sleepTimer(let option): manager.setSleepTimer(option)
-    case .showEpisodes: showEpisodes()
-    case .nextEpisode: manager.skipToNextEpisode()  // mid-episode it keeps the position, not "watched"
-    case .autoplay(let on):
-      UserDefaults.standard.set(on, forKey: PlayerManager.autoplayDefaultsKey)
-      // Not published: redraw now so the check mark follows.
-      if let controller { update(controller, manager: manager) }
     }
   }
 
@@ -233,19 +211,8 @@ final class TVPlayerSlots {
   static func title(_ title: PlayerMenuTitle) -> String {
     switch title {
     case .quality: String(localized: "Player_Settings_Quality")
-    case .speed: String(localized: "Player_Settings_Speed")
-    case .sleepTimer: String(localized: "Player_SleepTimer")
-    case .episodes: String(localized: "Player_Episodes")
     case .qualityAuto: String(localized: "Quality_Auto")
     case .qualityLabel(let label): label
-    case .speedValue(let rate): PlayerManager.speedName(rate)
-    case .sleepMinutes(let minutes): String(localized: "Player_SleepTimer_Minutes \(minutes)")
-    case .sleepEndEpisode: String(localized: "Player_SleepTimer_EndEpisode")
-    case .sleepEndMovie: String(localized: "Player_SleepTimer_EndMovie")
-    case .sleepOff: String(localized: "Player_SleepTimer_Off")
-    case .allEpisodes: String(localized: "Player_Episodes")
-    case .nextEpisode: String(localized: "Player_NextEpisode")
-    case .autoplay: String(localized: "Player_Settings_Autoplay")
     case .audio: String(localized: "Player_Settings_Audio")
     case .audioTrack(let title): title
     case .subtitles: String(localized: "Player_Settings_Subtitles")
@@ -260,9 +227,6 @@ final class TVPlayerSlots {
     case .audio: "person.wave.2"
     case .subtitles: "captions.bubble"
     case .quality: "sparkles.tv"
-    case .speed: "gauge.with.dots.needle.67percent"
-    case .sleepTimer: "moon.zzz"
-    case .episodes: "list.bullet.rectangle"
     }
   }
 }

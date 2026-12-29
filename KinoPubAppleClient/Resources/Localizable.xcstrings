@@ -1499,23 +1499,6 @@
         }
       }
     },
-    "Continue_Hide": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove from Continue Watching"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Убрать из «Продолжить»"
-          }
-        }
-      }
-    },
     "Continue_Left %@": {
       "extractionState": "manual",
       "localizations": {
@@ -2863,23 +2846,6 @@
         }
       }
     },
-    "Downloads_WiFiOnly": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wi-Fi only"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Только по Wi-Fi"
-          }
-        }
-      }
-    },
     "Episode_Full %lld %lld": {
       "extractionState": "manual",
       "localizations": {
@@ -4032,6 +3998,161 @@
           "stringUnit": {
             "state": "translated",
             "value": "Скачанное"
+          }
+        }
+      }
+    },
+    "Library_Watching": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watching"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Я смотрю"
+          }
+        }
+      }
+    },
+    "Library_Watching_Empty_All": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing started yet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы пока ничего не начали"
+          }
+        }
+      }
+    },
+    "Library_Watching_Empty_Hint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titles you start watching will appear here"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Здесь появится то, что вы начнёте смотреть"
+          }
+        }
+      }
+    },
+    "Library_Watching_Empty_Movies": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No unfinished movies"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет недосмотренных фильмов"
+          }
+        }
+      }
+    },
+    "Library_Watching_Empty_Series": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No shows started yet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начатых сериалов пока нет"
+          }
+        }
+      }
+    },
+    "Library_Watching_Movies": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Movies"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кино"
+          }
+        }
+      }
+    },
+    "Library_Watching_Left %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episode left"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episodes left"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "осталось %lld серии"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "осталось %lld серий"
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "осталась %lld серия"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "осталось %lld серии"
+                }
+              }
+            }
           }
         }
       }
@@ -5224,74 +5345,6 @@
         }
       }
     },
-    "NewEpisodes_Count %lld": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "+%lld episode"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "+%lld episodes"
-                }
-              }
-            }
-          }
-        },
-        "ru": {
-          "variations": {
-            "plural": {
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "+%lld серии"
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "+%lld серий"
-                }
-              },
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "+%lld серия"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "+%lld серии"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "NewEpisodes_Earlier": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Earlier"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Раньше"
-          }
-        }
-      }
-    },
     "NewEpisodes_Empty_Hint": {
       "localizations": {
         "en": {
@@ -5320,23 +5373,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Новых серий нет"
-          }
-        }
-      }
-    },
-    "NewEpisodes_Hide": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Don't show again"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Больше не показывать"
           }
         }
       }
@@ -5371,22 +5407,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Далее: %@"
-          }
-        }
-      }
-    },
-    "NewEpisodes_ThisWeek": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This week"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "На этой неделе"
           }
         }
       }
@@ -5907,23 +5927,6 @@
         }
       }
     },
-    "Player_Settings": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Settings"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Настройки"
-          }
-        }
-      }
-    },
     "Player_Settings_Audio": {
       "extractionState": "manual",
       "localizations": {
@@ -5937,23 +5940,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Озвучка"
-          }
-        }
-      }
-    },
-    "Player_Settings_Autoplay": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Play next episode"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Автопереход"
           }
         }
       }
@@ -5975,23 +5961,6 @@
         }
       }
     },
-    "Player_Settings_On": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "On"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вкл"
-          }
-        }
-      }
-    },
     "Player_Settings_Quality": {
       "extractionState": "manual",
       "localizations": {
@@ -6005,23 +5974,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Качество"
-          }
-        }
-      }
-    },
-    "Player_Settings_Speed": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speed"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Скорость"
           }
         }
       }
@@ -6107,108 +6059,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Страница сериала"
-          }
-        }
-      }
-    },
-    "Player_SleepTimer": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sleep timer"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Таймер сна"
-          }
-        }
-      }
-    },
-    "Player_SleepTimer_EndEpisode": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Until end of episode"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "До конца серии"
-          }
-        }
-      }
-    },
-    "Player_SleepTimer_EndMovie": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Until end of movie"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "До конца фильма"
-          }
-        }
-      }
-    },
-    "Player_SleepTimer_Minutes %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld min"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld мин"
-          }
-        }
-      }
-    },
-    "Player_SleepTimer_Off": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Turn off"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Выключить"
-          }
-        }
-      }
-    },
-    "Player_StartOver": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start over"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "С начала"
           }
         }
       }
@@ -6394,23 +6244,6 @@
         }
       }
     },
-    "Profile_Row_Autoplay": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Play the next episode"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Автозапуск следующей серии"
-          }
-        }
-      }
-    },
     "Profile_Row_DownloadQuality": {
       "extractionState": "manual",
       "localizations": {
@@ -6424,57 +6257,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Качество загрузок"
-          }
-        }
-      }
-    },
-    "Profile_Row_Hidden": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hidden titles"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Скрытые тайтлы"
-          }
-        }
-      }
-    },
-    "Profile_Row_HiddenNone": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "None"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Нет"
-          }
-        }
-      }
-    },
-    "Profile_Row_HiddenRestore %lld": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Restore %lld"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вернуть %lld"
           }
         }
       }
@@ -6645,23 +6427,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Вкладки сверху по центру"
-          }
-        }
-      }
-    },
-    "Profile_Row_TV": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«TV» tab"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вкладка «ТВ»"
           }
         }
       }
@@ -8292,6 +8057,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Смотреть позже"
+          }
+        }
+      }
+    },
+    "Watching_Stop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not watching"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не смотрю"
+          }
+        }
+      }
+    },
+    "Watching_Stop_Title %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not watching “%@”?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не смотрите «%@»?"
+          }
+        }
+      }
+    },
+    "Watching_Stop_Message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watched marks and the place you stopped at will be erased in your kino.pub account. This can’t be undone."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметки о просмотре и место остановки сотрутся в вашем аккаунте kino.pub. Вернуть их нельзя."
           }
         }
       }

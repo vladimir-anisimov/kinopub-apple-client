@@ -35,6 +35,6 @@ final class ResumeOfferPolicyTests: XCTestCase {
 
   /// A short look from the beginning stores nothing, so the saved position survives (no «start over» flag).
   func testShortRewatchKeepsTheServerPosition() {
-    XCTAssertFalse(PlayerClosePolicy.shouldSavePosition(30, startedOver: false))
+    XCTAssertFalse(PlayerClosePolicy.shouldSavePosition(30))
   }
 }

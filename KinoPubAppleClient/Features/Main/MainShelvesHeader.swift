@@ -8,7 +8,7 @@ import KinoPubBackend
 import KinoPubUI
 
 /// Home: what is personal and what is on now. Each shelf is its own view; this only lists them.
-/// Continue → What people watch now → New episodes (rare, so lower) → You might like.
+/// Continue → What people watch now → You might like.
 /// A TV's Home holds only one's own titles: Continue → the library → New episodes; the picks are on «Обзор».
 struct MainShelvesHeader: View {
   /// Owned by Home, which also hands it to the «Все» screen.
@@ -29,7 +29,7 @@ struct MainShelvesHeader: View {
       ItemsShelfView(title: "Shelf_Hot", shortcut: .hot, content: content, reloadToken: reloadToken,
                      identifierPrefix: "main")
     }
-    if showNewEpisodes {
+    if metrics.showsNewEpisodes, showNewEpisodes {
       NewEpisodesShelf(model: newEpisodesModel, content: content, actions: actions, reloadToken: reloadToken,
                        hiddenIds: Set(continueModel.items.map(\.id)))
     }

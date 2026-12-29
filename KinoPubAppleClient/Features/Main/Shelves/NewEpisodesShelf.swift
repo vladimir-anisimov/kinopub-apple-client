@@ -26,22 +26,17 @@ final class NewEpisodesModel {
   private var loadedToken: ContinueReloadKey?
   /// The latest pull-to-refresh token whose load has finished (or was cancelled).
   private(set) var finishedRefresh = 0
-  private let hidden: ContinueHiddenStore
 
   private let snapshot = SnapshotCache<[NewEpisodesEntry]>(name: "newEpisodes.own", maxAge: 3 * 24 * 3600)
 
-  init(hidden: ContinueHiddenStore = NewEpisodesHidden.store()) {
-    self.hidden = hidden
-    if let saved = snapshot.load(accountKey: RecoAccountEpoch.current()) {
-      let hiddenIds = Set(hidden.marks().keys)
-      entries = saved.value.filter { !hiddenIds.contains($0.id) }
-    }
+  init() {
+    if let saved = snapshot.load(accountKey: RecoAccountEpoch.current()) { entries = saved.value }
   }
 
-  /// Removes a show from this shelf on this device only; it comes back only through the reset in Profile.
-  func hide(_ entry: NewEpisodesEntry) {
-    hidden.hide(entry.id, NewEpisodesHidden.mark(now: .now))
-    withAnimation(.snappy) { entries.removeAll { $0.id == entry.id } }
+  /// «Не смотрю»: the server has forgotten the show.
+  func remove(_ id: Int) {
+    withAnimation(.snappy) { entries.removeAll { $0.id == id } }
+    snapshot.save(entries, accountKey: RecoAccountEpoch.current())
   }
 
   private static let maxCandidates = 16
@@ -100,7 +95,7 @@ final class NewEpisodesModel {
       }
       guard !Task.isCancelled, reachedServer else { return nil }
 
-      let ids = NewEpisodesHidden.candidates(order: order, hidden: Set(hidden.marks().keys), max: Self.maxCandidates)
+      let ids = order.prefix(Self.maxCandidates)
       var result: [NewEpisodesEntry] = []
       await withTaskGroup(of: NewEpisodesEntry?.self) { group in
         var pending = ids[...]
@@ -172,7 +167,6 @@ struct NewEpisodesShelf: View {
             ForEach(visible) { entry in
               NavigationLink(value: AppRoute.details(entry.item)) {
                 NewEpisodesCard(entry: entry, extras: [
-                  .custom("hide", "NewEpisodes_Hide", "eye.slash", role: .destructive) { model.hide(entry) },
                   .custom("hideShelf", "NewEpisodes_HideShelf", "rectangle.stack.badge.minus") { hideShelf() },
                 ])
                 .frame(width: metrics.posterWidth)
@@ -193,9 +187,7 @@ struct NewEpisodesShelf: View {
       }
     }
     .shelfArea()
-    .onReceive(NotificationCenter.default.publisher(for: .continueHiddenChanged)) { _ in
-      Task { await model.load(content: content, actions: actions, token: key, force: true) }
-    }
+    .onStoppedWatching { model.remove($0) }
   }
 
   /// Turns the whole shelf off (a Profile switch brings it back).
@@ -210,7 +202,7 @@ private struct NewEpisodesCard: View {
   let extras: [TitleAction]
 
   var body: some View {
-    // The card's own menu (hide this show / the shelf), not the poster's.
+    // The card's own menu («Не смотрю», hide the shelf), not the poster's.
     ContentItemView(mediaItem: entry.item, showsKind: false, showsMenu: false, showsQuality: false,
                     caption: Text(NewEpisodesCaption.text(entry))
                       .fontWeight(.semibold)
@@ -235,34 +227,20 @@ enum NewEpisodesCaption {
   }
 }
 
-/// «All ›» of «New episodes»: every show with episodes waiting, two to a line on an iPad, in «На этой неделе» and
-/// «Раньше» (by when the show was updated). Uses Home's model (already loaded), else loads its own. Long-press
-/// offers hiding a show (the Profile reset brings it back).
+/// «All ›» of «New episodes»: every show with episodes waiting. Uses Home's model (already loaded), else loads its own.
 struct NewEpisodesListView: View {
   @Environment(NewEpisodesModel.self) private var shared: NewEpisodesModel?
   @Environment(\.appContext) private var appContext
   @Environment(NavigationState.self) private var navigationState: NavigationState
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(\.screenInset) private var screenInset
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.chromeMetrics) private var metrics
   @State private var own = NewEpisodesModel()
   @State private var loading = false
-  @State private var opening: Int?
 
   private var model: NewEpisodesModel { shared ?? own }
 
-  private var sections: [(title: LocalizedStringKey, entries: [NewEpisodesEntry])] {
-    let weekAgo = Date.now.addingTimeInterval(-7 * 24 * 3600).timeIntervalSince1970
-    let recent = model.entries.filter { TimeInterval($0.item.updatedAt) >= weekAgo }
-    let older = model.entries.filter { TimeInterval($0.item.updatedAt) < weekAgo }
-    return [("NewEpisodes_ThisWeek", recent), ("NewEpisodes_Earlier", older)].filter { !$0.entries.isEmpty }
-  }
-
   var body: some View {
-    let columns = sizeClass == .regular
-      ? [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), spacing: 14, alignment: .top)]
-      : [GridItem(.flexible(), alignment: .top)]
     WallPage(title: Text("NewEpisodes_Title"), firstArt: URL(string: model.entries.first?.item.posters.medium ?? ""),
              art: PageArt.first(of: model.entries.map(\.item)), hasArt: loading || !model.entries.isEmpty) {
       EmptyView()
@@ -278,13 +256,11 @@ struct NewEpisodesListView: View {
           }
         }
         .frame(maxWidth: .infinity)
-      } else if metrics.showsWalls {
+      } else {
         LazyVGrid(columns: PosterGrid.columns(sizeClass, metrics: metrics), spacing: PosterGrid.rowSpacing(sizeClass, metrics: metrics)) {
           ForEach(model.entries) { entry in
             NavigationLink(value: AppRoute.details(entry.item)) {
-              NewEpisodesCard(entry: entry, extras: [
-                .custom("hide", "NewEpisodes_Hide", "eye.slash", role: .destructive) { model.hide(entry) },
-              ])
+              NewEpisodesCard(entry: entry, extras: [])
             }
             .cardButtonStyle()
             .opensTitle(entry.id)
@@ -292,20 +268,6 @@ struct NewEpisodesListView: View {
         }
         .padding(.horizontal, screenInset)
         .padding(.top, metrics.cardFocusRoom)
-      } else {
-        LazyVStack(alignment: .leading, spacing: 12) {
-          ForEach(sections, id: \.entries.first?.id) { section in
-            Text(section.title)
-              .font(.title3.weight(.bold))
-              .foregroundStyle(Color.KinoPub.text)
-              .padding(.top, 10)
-            LazyVGrid(columns: columns, spacing: 12) {
-              ForEach(section.entries) { entry in row(entry) }
-            }
-          }
-        }
-        .padding(.horizontal, screenInset)
-        .padding(.bottom, 16)
       }
     }
     .newEpisodesMarks()
@@ -319,98 +281,6 @@ struct NewEpisodesListView: View {
       await model.load(content: appContext.contentService, actions: appContext.actionsService,
                        token: ContinueReloadKey(refresh: -1, playerDismissals: navigationState.playerDismissals))
       loading = false
-    }
-  }
-
-  /// Poster, title, «+3 серии · 12 дек.», «Далее: С4 · Э8» and ▶ that plays the next episode. The row opens the
-  /// title page.
-  private func row(_ entry: NewEpisodesEntry) -> some View {
-    HStack(spacing: 14) {
-      NavigationLink(value: AppRoute.details(entry.item)) {
-        HStack(spacing: 14) {
-          Color(white: 0.12)
-            .frame(width: 60, height: 90)
-            .overlay {
-              CachedImage(url: URL(string: entry.item.posters.small)) { phase in
-                if case .success(let image) = phase { image.resizable().scaledToFill() }
-              }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .artworkLift(cornerRadius: 8)
-          VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: entry.item.localizedTitle)
-              .font(.system(size: 16, weight: .semibold))
-              .foregroundStyle(Color.KinoPub.text)
-              .lineLimit(2)
-            Text(verbatim: countLine(entry))
-              .font(.system(size: 13, weight: .semibold))
-              .foregroundStyle(entry.summary.isFresh ? Color.KinoPub.text : Color.KinoPub.subtitle)
-              .lineLimit(1)
-            // «Далее: Сезон 3, серия 8   КП 8,8  IMDb 9,1» on an iPad; the phone (the scores need the room) and
-            // Accessibility text sizes keep «Далее: С3 · Э8» on all rows.
-            let next = entry.summary.next
-            let full = EpisodeLabel.full(season: next.season, episode: next.episode)
-            let short = sizeClass == .compact || dynamicTypeSize.isAccessibilitySize
-            let ratings = TitleRatings(entry.item)
-            Text("NewEpisodes_NextLine \(short ? EpisodeLabel.short(season: next.season, episode: next.episode) : full)")
-              .font(.system(size: 13))
-              .foregroundStyle(Color.KinoPub.subtitle)
-              .lineLimit(1)
-              .accessibilityLabel(Text(verbatim: [String(localized: "NewEpisodes_NextLine \(full)"), ratings.spokenText()]
-                .compactMap { $0 }.joined(separator: ", ")))
-              .trailingRatings(ratings, style: .inline, size: 13, textFirst: true)
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .contentShape(Rectangle())
-      }
-      .cardButtonStyle()
-      .opensTitle(entry.id)
-      .accessibilityElement(children: .combine)
-      .accessibilityIdentifier("newEpisodesList.card")
-      Button { Task { await play(entry) } } label: {
-        Group {
-          if opening == entry.id {
-            ProgressView().controlSize(.small).tint(.black)
-          } else {
-            Image(systemName: "play.fill").font(.system(size: 14))
-          }
-        }
-        .foregroundStyle(.black)
-        .frame(width: 40, height: 40)
-        .background(Color.white, in: Circle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel(Text("Continue_Watch"))
-      .accessibilityIdentifier("newEpisodesList.play")
-    }
-    .padding(10)
-    .padding(.trailing, 4)
-    .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5) }
-    .titleActions(entry.titleMenu(extras: [
-      .custom("hide", "NewEpisodes_Hide", "eye.slash", role: .destructive) { model.hide(entry) },
-    ]))
-  }
-
-  private func countLine(_ entry: NewEpisodesEntry) -> String {
-    let count = String(localized: "NewEpisodes_Count \(entry.summary.unwatched)")
-    guard entry.item.updatedAt > 0 else { return count }
-    let date = Date(timeIntervalSince1970: TimeInterval(entry.item.updatedAt))
-    return count + " · " + date.formatted(.dateTime.day().month(.abbreviated))
-  }
-
-  /// Plays the next episode (the details come from the shared cache); falls back to the title page.
-  private func play(_ entry: NewEpisodesEntry) async {
-    guard opening == nil, navigationState.player == nil else { return }
-    opening = entry.id
-    defer { opening = nil }
-    let key = EpisodeKey(season: entry.summary.next.season, episode: entry.summary.next.episode)
-    if let details = await ContinueDetailsCache.shared.details(for: entry.id, content: appContext.contentService),
-       let episode = ContinueTarget.episode(in: details, key: key) {
-      navigationState.player = PlayerPresentation(item: episode, watchMode: .media)
-    } else {
-      navigationState.mainRoutes.append(.details(entry.item))
     }
   }
 }
@@ -430,8 +300,8 @@ private struct NewEpisodesMarks: ViewModifier {
 
 extension NewEpisodesEntry {
   /// Shared title actions (always a series here) plus the shelf's own entries.
-  func titleMenu(extras: [TitleAction]) -> TitleMenu {
+  func titleMenu(extras: [TitleAction] = []) -> TitleMenu {
     TitleMenu(subject: TitleSubject(id: item.id, isSeries: true, title: item.localizedTitle),
-              idPrefix: "newEpisodes", extras: extras)
+              idPrefix: "newEpisodes", stopsWatching: true, extras: extras)
   }
 }

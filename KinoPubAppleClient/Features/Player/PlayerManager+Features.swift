@@ -2,7 +2,7 @@
 //  PlayerManager+Features.swift
 //  KinoPubAppleClient
 //
-//  Sleep timer and gestures.
+//  Gestures and the next-episode countdown.
 //
 
 import Foundation
@@ -17,32 +17,6 @@ import KinoPubLogging
 import OSLog
 
 extension PlayerManager {
-  // MARK: - Sleep timer
-
-  func setSleepTimer(_ option: SleepTimerOption?) {
-    var state = SleepTimerState()
-    #if DEBUG
-    let scale = UserDefaults.standard.double(forKey: "sleepTimerSecondsPerMinute")
-    if scale > 0 { state.secondsPerMinute = scale }
-    #endif
-    state.set(option, now: Date())
-    sleepTimer = state
-    player.volume = 1
-  }
-
-  func updateSleepTimer() {
-    guard sleepTimer.isActive else { return }
-    let now = Date()
-    if sleepTimer.shouldFire(now: now) {
-      player.pause()
-      saveCurrentPosition()
-      player.volume = 1
-      sleepTimer.clear()
-    } else {
-      player.volume = sleepTimer.fadeVolume(now: now)
-    }
-  }
-
   // MARK: - Gestures
 
   /// Double tap on the left / right third.
@@ -52,25 +26,9 @@ extension PlayerManager {
     let delta: TimeInterval = zone == .back ? -10 : 10
     let position = player.currentTime().seconds
     guard position.isFinite else { return }
-    resumedFrom = nil
     resumeOffer = nil
     performSeek(to: SeekClamp.target(position, delta: delta, duration: currentDuration))
     gestureHUD = .seek(seconds: Int(shift))
-  }
-
-  func beginSpeedBoost() {
-    guard !speedBoost.isBoosting, player.timeControlStatus != .paused else { return }
-    speedBoost.begin(currentRate: player.rate)
-    player.rate = SpeedBoostGuard.boostRate
-    gestureHUD = .speedBoost
-  }
-
-  func endSpeedBoost() {
-    guard speedBoost.isBoosting else { return }
-    let restore = speedBoost.end()
-    player.rate = restore
-    player.defaultRate = restore
-    gestureHUD = nil
   }
 
   func updateNextEpisodeOffer(position: TimeInterval) {
@@ -95,8 +53,7 @@ extension PlayerManager {
                                          season: next.season,
                                          episode: next.episode,
                                          secondsLeft: Int(remaining.rounded(.up)),
-                                         progress: countdown.progress(remaining: remaining),
-                                         autoplay: autoplayEnabled && !sleepTimer.blocksAutoplay))
+                                         progress: countdown.progress(remaining: remaining)))
   }
 
   func setNextEpisodeOffer(_ offer: NextEpisodeOffer?) {

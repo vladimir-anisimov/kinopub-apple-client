@@ -36,7 +36,7 @@ extension PlayerManager {
 
   func saveCurrentPosition() {
     let position = player.currentTime().seconds
-    guard PlayerClosePolicy.shouldSavePosition(position, startedOver: startedOver) else { return }
+    guard PlayerClosePolicy.shouldSavePosition(position) else { return }
     saveWatchMark(time: position)
   }
 

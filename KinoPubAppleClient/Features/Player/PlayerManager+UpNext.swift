@@ -19,20 +19,12 @@ import OSLog
 extension PlayerManager {
   // MARK: - Next episode
 
-  var autoplayEnabled: Bool {
-    UserDefaults.standard.object(forKey: Self.autoplayDefaultsKey) as? Bool ?? true
-  }
-
-  /// End of the item: mark it watched and, if autoplay is on and the card was not cancelled, continue with the
+  /// End of the item: mark it watched and, if the card was not cancelled, continue with the
   /// next episode. Otherwise the last frame stays and the end card is offered.
   func handlePlaybackEnded() {
     if watchMode == .media {
-      // The episode is still marked watched when the "end of episode" timer stops playback: that is the
-      // normal result of finishing it.
       markFinished(playItem, duration: currentDuration)
-      if sleepTimer.blocksAutoplay {
-        sleepTimer.clear()
-      } else if autoplayEnabled, !nextOfferDismissed, let next = upNext {
+      if !nextOfferDismissed, let next = upNext {
         advance(to: next.item)
         return
       }
@@ -118,7 +110,7 @@ extension PlayerManager {
   func replay() {
     playbackEnded = false
     nextOfferDismissed = false
-    resumedFrom = nil
+    resumeTarget = nil
     resumeOffer = nil
     seekWhenReady(to: 0)
     player.play()
@@ -155,14 +147,13 @@ extension PlayerManager {
     retryCount = 0
     playbackFailed = false
     playbackEnded = false
-    resumedFrom = nil
+    resumeTarget = nil
     resumeOffer = nil
     startIntent = start
     watchMark = nil
     nextOfferDismissed = false
     setNextEpisodeOffer(nil)
     lastSavedPosition = 0
-    startedOver = false
     let url = fileURL
     currentURL = url
     replaceItem(url: url, resumeAt: nil)

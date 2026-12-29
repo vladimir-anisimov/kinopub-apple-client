@@ -51,6 +51,7 @@ enum DesignFixtures {
     SnapshotCache<[GenreGroup]>(name: "discover.genres", maxAge: 14 * 24 * 3600).save(fixtureGenres, accountKey: account)
     SnapshotCache<[ContinueItem]>(name: "continue", maxAge: 3 * 24 * 3600).save(continueItems(items), accountKey: account)
     SnapshotCache<[NewEpisodesEntry]>(name: "newEpisodes.own", maxAge: 3 * 24 * 3600).save(newEpisodes(items), accountKey: account)
+    SnapshotCache<WatchingLibrary>(name: WatchingLibraryModel.snapshotName, maxAge: week).save(watching(items), accountKey: account)
   }
 
   /// "Continue": two episodes, a movie, an episode up next, then three older ones (more than the iPad's five, so
@@ -79,6 +80,23 @@ enum DesignFixtures {
       let key = row.season.map { EpisodeKey(season: $0, episode: row.episode ?? 1) }
       return ContinueItem(entry: entry, episode: key, isNext: row.next, progress: row.next ? nil : row.time / row.duration)
     }
+  }
+
+  /// «Библиотека» › «Я смотрю»: seven shows, one of them finished, and two movies.
+  private static func watching(_ items: [MediaItem]) -> WatchingLibrary {
+    if UserDefaults.standard.bool(forKey: "fixtureNoHistory") { return WatchingLibrary(series: [], movies: []) }
+    let shows: [(index: Int, watched: Int, left: Int)] = [(0, 20, 2), (5, 31, 10), (1, 14, 8), (9, 100, 6), (11, 3, 1), (3, 6, 6),
+                                                             (6, 53, 0)]
+    return WatchingLibrary(
+      series: WatchingLibrary.series(shows.map { show in
+        let item = items[show.index]
+        return WatchingSerial(id: item.id, title: item.title, total: show.watched + show.left, watched: show.watched,
+                              new: show.left, type: item.type, posters: item.posters)
+      }, history: []),
+      movies: [2, 7].map { index in
+        let item = items[index]
+        return WatchingTitle(id: item.id, title: item.title, type: item.type, posters: item.posters)
+      })
   }
 
   private static func newEpisodes(_ items: [MediaItem]) -> [NewEpisodesEntry] {

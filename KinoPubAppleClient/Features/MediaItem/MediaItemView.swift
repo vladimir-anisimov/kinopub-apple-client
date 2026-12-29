@@ -83,10 +83,6 @@ struct MediaItemView: View {
         Color.KinoPub.background.ignoresSafeArea()
       }
     }
-    #if os(iOS)
-    // Keep the tab bar / sidebar toggle on iPad (regular width); hide it only where it would eat the phone screen.
-    .toolbar(sizeClass == .compact ? .hidden : .automatic, for: .tabBar)
-    #endif
     .task {
       // Only the first appearance loads the item; coming back from a pushed screen keeps it (and the season picked).
       itemModel.loadIfNeeded()
@@ -94,6 +90,7 @@ struct MediaItemView: View {
     // Back from a pushed screen or from the full screen player (a cover does not trigger `onAppear`).
     .onAppear { refreshAfterReturn() }
     .onChange(of: navigationState.playerDismissals) { refreshAfterReturn() }
+    .onStoppedWatching { if $0 == itemModel.mediaItemId { itemModel.forgetWatching() } }
     // Changed from a poster's menu while this page was open.
     .onReceive(NotificationCenter.default.publisher(for: .bookmarksChanged)) { change in
       guard itemModel.itemLoaded, itemModel.bookmarkTogglesInFlight.isEmpty,

@@ -23,12 +23,10 @@ struct SidebarNavigationDetail: View {
 
   var body: some View {
     switch selection {
-    case .main, .profile:
+    case .main, .profile, .tv:
       MainView()
     case .search, .find:
       SearchView(model: SearchModel(content: appContext.contentService, searchField: false))
-    case .tv:
-      TVChannelsView(model: TVChannelsModel(content: appContext.contentService))
     case .bookmarks:
       BookmarksView(catalog: BookmarksCatalog(itemsService: appContext.contentService,
                                               authState: authState,

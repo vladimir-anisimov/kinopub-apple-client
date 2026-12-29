@@ -2,7 +2,7 @@
 //  MainHeroView.swift
 //  KinoPubAppleClient
 //
-//  Home's hero (docs/specs/tvos.md §1.2): the titles being watched, each a full-screen banner over its art, the latest
+//  Home's hero (docs/specs/tvos.md §1.2): the unfinished titles of «Я смотрю» (`WatchingLibraryModel`), each a full-screen banner over its art, the latest
 //  first (on a TV in focus on launch). One button goes on watching (a long press opens the title's menu), the other
 //  opens the title's page, as a tap on the art does. A swipe, or moving past the buttons with the remote, turns to the
 //  next banner. Nothing to continue: «Сейчас смотрят» with «Смотреть».
@@ -18,6 +18,8 @@ struct MainHeroView: View {
   @Binding var artURL: URL?
   @Environment(\.appContext) private var appContext
   @Environment(NavigationState.self) private var navigationState
+  @Environment(AuthState.self) private var authState
+  @Environment(WatchingLibraryModel.self) private var watching: WatchingLibraryModel?
   @Environment(\.screenInset) private var screenInset
   @Environment(\.chromeMetrics) private var metrics
   @Environment(\.pageGeometry) private var page
@@ -35,19 +37,32 @@ struct MainHeroView: View {
 
   /// One page of the hero: a title being watched, or one of «Сейчас смотрят».
   private enum Subject: Identifiable {
-    case resume(ContinueItem)
+    /// `left`: episodes not watched yet, of a series.
+    case resume(ContinueItem, left: Int?)
+    /// Watched too long ago for the history to say where it stopped.
+    case watching(WatchingTitle)
     case hot(MediaItem)
 
     var id: Int {
       switch self {
-      case .resume(let item): item.id
+      case .resume(let item, _): item.id
+      case .watching(let title): title.id
       case .hot(let item): item.id
       }
     }
   }
 
   private var pages: [Subject] {
-    if !continueModel.items.isEmpty { return continueModel.items.prefix(Self.limit).map { .resume($0) } }
+    if watching?.isPending == true { return [] }
+    if let library = watching?.library {
+      let started = continueModel.allTitles
+      let known = Dictionary(started.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+      let titles = library.banner(order: started.map(\.id), limit: Self.limit)
+      if !titles.isEmpty {
+        return titles.map { title in known[title.id].map { .resume($0, left: title.left) } ?? .watching(title) }
+      }
+    }
+    if !continueModel.items.isEmpty { return continueModel.items.prefix(Self.limit).map { .resume($0, left: nil) } }
     // Not while the titles being watched may still come: the banners would change under the remote.
     guard !continueModel.isFirstLoadPending else { return [] }
     let hot = hot.value ?? []
@@ -73,6 +88,13 @@ struct MainHeroView: View {
     .onChange(of: isPending, initial: true) { _, isPending in
       if !metrics.isFocusDriven, !isPending, self.pages.isEmpty { navigationState.isStarting = false }
     }
+    .task(id: watchingKey) {
+      await watching?.load(content: appContext.contentService, actions: appContext.actionsService, key: watchingKey)
+    }
+    // A pull to refresh: «Продолжить» has just brought the fresh history.
+    .onChange(of: continueModel.finishedRefresh) {
+      Task { await watching?.reload(content: appContext.contentService, actions: appContext.actionsService) }
+    }
     .task(id: continueModel.items.isEmpty) {
       // The shelf below loads the same list, so normally this comes from its snapshot.
       guard continueModel.items.isEmpty, hot.value == nil else { return }
@@ -87,9 +109,13 @@ struct MainHeroView: View {
     }
   }
 
+  private var watchingKey: WatchingLibraryModel.ReloadKey {
+    .init(playerDismissals: navigationState.playerDismissals, signIns: authState.signInCount)
+  }
+
   /// Nothing to show yet, and either list may still bring something: the hero's skeleton holds its place.
   private var isPending: Bool {
-    pages.isEmpty && (continueModel.isFirstLoadPending || (hot.value == nil && !hot.failed))
+    pages.isEmpty && (watching?.isPending == true || continueModel.isFirstLoadPending || (hot.value == nil && !hot.failed))
   }
 
   /// The hero's shape while it loads: blank art under the same fades, bars for the title and caption, and two blank
@@ -121,8 +147,10 @@ struct MainHeroView: View {
 
   private func art(_ subject: Subject) -> PageArt? {
     switch subject {
-    case .resume(let item):
+    case .resume(let item, _):
       PageArt(item.entry.item.posters) ?? PageArt(item.heroArtURL?.absoluteString)
+    case .watching(let title):
+      PageArt(title.posters)
     case .hot(let item):
       PageArt(item)
     }
@@ -136,7 +164,7 @@ struct MainHeroView: View {
           Color.clear.contentShape(Rectangle()).artworkLift(cornerRadius: 0)
         }
         .cardButtonStyle()
-        .opensTitle(titleId(subject))
+        .opensTitle(subject.id)
         .accessibilityHidden(true)
       }
       VStack(alignment: metrics.heroIsCentered ? .center : .leading, spacing: metrics.heroSpacing) {
@@ -166,11 +194,18 @@ struct MainHeroView: View {
   private func mainButton(_ subject: Subject, isLast: Bool) -> some View {
     let pill = BannerPill(title: pillTitle(subject), systemImage: "play.fill", isBusy: openingId == subject.id)
     switch subject {
-    case .resume(let item):
+    case .resume(let item, _):
       Button { play(item) } label: { if isLast { lastPill(pill) } else { pill } }
         .accessibilityLabel(Text(verbatim: "\(item.displayTitle), \(primarySpoken(item))"))
         .accessibilityIdentifier("main.hero.continue")
-        .titleActions(item.titleMenu(hide: { continueModel.hide(item) }))
+        .titleActions(item.titleMenu)
+    case .watching(let title):
+      Button { play(title) } label: { if isLast { lastPill(pill) } else { pill } }
+        .accessibilityLabel(Text(verbatim: "\(title.card.localizedTitle), \(String(localized: "Hero_Continue"))"))
+        .accessibilityIdentifier("main.hero.continue")
+        .titleActions(TitleMenu(subject: TitleSubject(id: title.id, isSeries: title.left != nil,
+                                                      title: title.card.localizedTitle, isStarted: true),
+                                idPrefix: "watching", stopsWatching: true))
     case .hot(let item):
       Button { watch(item) } label: { if isLast { lastPill(pill) } else { pill } }
         .accessibilityIdentifier("main.hero.watch")
@@ -193,28 +228,24 @@ struct MainHeroView: View {
   /// Where the second button leads; nil when the main one already opens the page (a series from «Сейчас смотрят»).
   private func pageRoute(_ subject: Subject) -> AppRoute? {
     switch subject {
-    case .resume(let item): .detailsById(item.id)
+    case .resume(let item, _): .detailsById(item.id)
+    case .watching(let title): .detailsById(title.id)
     case .hot(let item): Self.movieTypes.contains(item.type) ? .details(item) : nil
     }
   }
 
   private func titleRoute(_ subject: Subject) -> AppRoute {
     switch subject {
-    case .resume(let item): .detailsById(item.id)
+    case .resume(let item, _): .detailsById(item.id)
+    case .watching(let title): .detailsById(title.id)
     case .hot(let item): .details(item)
-    }
-  }
-
-  private func titleId(_ subject: Subject) -> Int {
-    switch subject {
-    case .resume(let item): item.id
-    case .hot(let item): item.id
     }
   }
 
   private func isSeries(_ subject: Subject) -> Bool {
     switch subject {
-    case .resume(let item): item.entry.isSeries
+    case .resume(let item, _): item.entry.isSeries
+    case .watching(let title): title.left != nil
     case .hot(let item): !Self.movieTypes.contains(item.type)
     }
   }
@@ -226,6 +257,11 @@ struct MainHeroView: View {
         Text("Shelf_Hot")
           .font(.callout.weight(.semibold))
           .foregroundStyle(.white.opacity(0.7))
+      } else if let left = left(subject), left > 0 {
+        Text("Library_Watching_Left \(left)")
+          .font(.callout.weight(.semibold))
+          .foregroundStyle(.white.opacity(0.7))
+          .accessibilityIdentifier("main.hero.left")
       }
       Text(verbatim: title(subject))
         .font(.system(size: metrics.homeHeroTitleSize, weight: .heavy))
@@ -240,7 +276,7 @@ struct MainHeroView: View {
           .foregroundStyle(.white.opacity(0.85))
           .lineLimit(1)
       }
-      if case .resume(let item) = subject, let progress = item.progress, progress > 0 {
+      if case .resume(let item, _) = subject, let progress = item.progress, progress > 0 {
         let height: CGFloat = metrics.isFocusDriven ? 6 : 4
         ProgressLine(progress: progress, height: height)
           .frame(width: metrics.isFocusDriven ? 520 : 200, height: height)
@@ -251,16 +287,26 @@ struct MainHeroView: View {
     .frame(maxWidth: metrics.heroTextWidth, alignment: metrics.heroIsCentered ? .center : .leading)
   }
 
+  private func left(_ subject: Subject) -> Int? {
+    switch subject {
+    case .resume(_, let left): left
+    case .watching(let title): title.left
+    case .hot: nil
+    }
+  }
+
   private func pillTitle(_ subject: Subject) -> Text {
     switch subject {
-    case .resume(let item): Text(verbatim: primaryTitle(item))
+    case .resume(let item, _): Text(verbatim: primaryTitle(item))
+    case .watching: Text("Hero_Continue")
     case .hot: Text("Hero_Watch")
     }
   }
 
   private func title(_ subject: Subject) -> String {
     switch subject {
-    case .resume(let item): item.displayTitle
+    case .resume(let item, _): item.displayTitle
+    case .watching(let title): title.card.localizedTitle
     case .hot(let item): item.localizedTitle
     }
   }
@@ -268,8 +314,10 @@ struct MainHeroView: View {
   /// «С2 · Э4 · осталось 24 мин» for a title being watched; «2019 · сериал» for one from «Сейчас смотрят».
   private func caption(_ subject: Subject) -> Text? {
     switch subject {
-    case .resume(let item):
+    case .resume(let item, _):
       return Text(verbatim: item.caption())
+    case .watching:
+      return nil
     case .hot(let item):
       let kind = MediaType(rawValue: item.type).map { Text($0.singularTitle) }
       switch (item.year > 0, kind) {
@@ -298,6 +346,25 @@ struct MainHeroView: View {
     Task {
       await navigationState.play(item, content: appContext.contentService)
       openingId = nil
+    }
+  }
+
+  /// The episode after the last watched one (the server knows it); a series without one opens its page.
+  private func play(_ title: WatchingTitle) {
+    guard openingId == nil else { return }
+    openingId = title.id
+    Task {
+      defer { openingId = nil }
+      guard title.left != nil else {
+        return await navigationState.play(id: title.id, episode: nil, content: appContext.contentService)
+      }
+      if let watch = try? await appContext.actionsService.fetchWatchMark(id: title.id, video: nil, season: nil),
+         let next = NewEpisodesResolver.summary(showId: title.id, watch: watch)?.next {
+        await navigationState.play(id: title.id, episode: EpisodeKey(season: next.season, episode: next.episode),
+                                   content: appContext.contentService)
+      } else {
+        navigationState.mainRoutes.append(.detailsById(title.id))
+      }
     }
   }
 

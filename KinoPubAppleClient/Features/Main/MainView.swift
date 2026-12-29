@@ -144,7 +144,7 @@ struct MainView: View {
           withAnimation(.snappy) { isRefreshing = true }
           defer { withAnimation(.snappy) { isRefreshing = false } }
           let deadline = Date.now.addingTimeInterval(8)
-          while continueModel.finishedRefresh < token || newEpisodesModel.finishedRefresh < token, Date.now < deadline {
+          while continueModel.finishedRefresh < token, Date.now < deadline {
             try? await Task.sleep(for: .milliseconds(150))
           }
           if continueModel.lastLoadFailed {

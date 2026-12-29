@@ -15,12 +15,10 @@ import KinoPubLogging
 struct PlayerView: View {
   
   @StateObject private var playerManager: PlayerManager
-  /// Our top controls (back, quality, autoplay) follow the native ones: shown on a tap and while paused, hidden
-  /// a few seconds into playback.
+  /// Our row comes and goes with the system's bar (iOS says when; a Mac's is timed alike).
   @State private var controlsVisible = true
   /// Bumped on every interaction: restarts the auto-hide countdown.
   @State private var controlsActivity = 0
-  @AppStorage(PlayerManager.autoplayDefaultsKey) private var autoplayNext = true
   @Environment(\.dismiss) private var dismiss
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
   @Environment(NavigationState.self) var navigationState: NavigationState
@@ -74,20 +72,11 @@ struct PlayerView: View {
         episodesPanelOverlay
       }
     }
-    // «Начать сначала?» goes away after a while, shown or not (a TV offers it in the transport bar); VoiceOver
-    // users get more time to reach it.
-    .task(id: playerManager.resumedFrom) {
-      guard let resumedFrom = playerManager.resumedFrom else { return }
-      try? await Task.sleep(for: .seconds(voiceOverEnabled ? 20 : 6))
-      guard !Task.isCancelled, playerManager.resumedFrom == resumedFrom else { return }
-      playerManager.dismissStartOver()
-    }
     .onGeometryChange(for: CGSize.self) { CGSize(width: $0.size.width, height: $0.safeAreaInsets.top) } action: {
       screenWidth = $0.width
       topInset = $0.height
     }
     .animation(.spring(duration: 0.35), value: showsEpisodes)
-    .animation(.spring(duration: 0.35), value: playerManager.resumedFrom)
     .animation(.spring(duration: 0.35), value: playerManager.resumeOffer)
     .overlay(alignment: .topLeading) { ResumeOfferMarker(offer: playerManager.resumeOffer) }
     .onChange(of: voiceOverEnabled, initial: true) {
@@ -109,7 +98,7 @@ struct PlayerView: View {
 #endif
       if isPlaying {
         controlsActivity += 1
-      } else {
+      } else if !PlayerVideoSurface.reportsControls {
         controlsVisible = true
       }
     }
@@ -119,6 +108,7 @@ struct PlayerView: View {
     }
 #endif
     .task(id: controlsActivity) {
+      guard !PlayerVideoSurface.reportsControls else { return }
       // About the native controls' own delay; paused playback keeps everything visible.
       try? await Task.sleep(for: .seconds(4))
       guard !Task.isCancelled, playerManager.isPlaying else { return }
@@ -154,6 +144,8 @@ struct PlayerView: View {
 
   /// Any touch on the video: show our controls together with the native ones and restart the countdown.
   private func controlsInteraction() {
+    // The system's bar decides where it can be followed: ours alone over the video looked lost.
+    guard !PlayerVideoSurface.reportsControls else { return }
     controlsVisible = true
     controlsActivity += 1
   }
@@ -182,7 +174,8 @@ struct PlayerView: View {
 #endif
 
   var videoPlayer: some View {
-    PlayerVideoSurface(manager: playerManager, onInteraction: { controlsInteraction() }, onSwipeDown: { dismiss() },
+    PlayerVideoSurface(manager: playerManager, onInteraction: { controlsInteraction() },
+                       onControlsVisible: { controlsVisible = $0 }, onSwipeDown: { dismiss() },
                        onOpenShow: { openShowPage() })
       .accessibilityIdentifier("player.container")
       .onAppear(perform: {
@@ -217,133 +210,113 @@ struct PlayerView: View {
     }
   }
 
-  /// The top band belongs to the system (volume HUD, AVKit's close / PiP / AirPlay and volume buttons): our controls
-  /// sit at the bottom. iPad / Mac: «⏮ ⏭ Следующая серия» above AVKit's title on the left, «Серии», a running sleep
-  /// timer and the settings above its audio / subtitles button on the right. Phone: one glass capsule of icons
-  /// [⏭ ☰ ⚙ ⤢] on the right, like AVKit's own PiP / AirPlay capsule; narrow enough to stay clear of its ⟲ ▶ ⟳.
+  /// One row right above the system's playback bar, the same everywhere: the title, ⏮ ⏭, then a capsule with
+  /// everything else. A phone held upright has the title over the row. The top belongs to the system (✕, PiP, AirPlay).
   var playerControls: some View {
-    GlassEffectContainer(spacing: 12) {
-      HStack(alignment: .bottom, spacing: 12) {
-        if !isPhone {
-          HStack(spacing: 12) {
-            previousEpisodeButton
-            nextEpisodeButton
-          }
-        }
-        Spacer(minLength: 12)
-        HStack(spacing: 8) {
-          sleepTimerBadge
-          HStack(spacing: isPhone ? 10 : 12) {
-            if isPhone { nextEpisodeButton }
-            episodesButton
-            settingsMenu
+    GlassEffectContainer(spacing: 8) {
+      VStack(alignment: .trailing, spacing: 8) {
+        if isPhonePortrait { titleBlock }
+        HStack(alignment: .bottom, spacing: 8) {
+          if !isPhonePortrait { titleBlock } else { Spacer(minLength: 0) }
+          if !isPhone { previousEpisodeButton }
+          nextEpisodeButton
+          if hasSegments {
+            HStack(spacing: 0) {
+              ForEach(menus, id: \.kind) { menu($0) }
+              episodesButton
 #if os(iOS)
-            rotateButton
+              rotateButton
 #endif
+            }
+            .padding(.horizontal, isPhone ? 0 : 4)
+            .glassEffect(.clear.interactive(), in: .capsule)
           }
-          .glassEffect(clusterGlass, in: .capsule)
         }
       }
-      .frame(maxHeight: .infinity, alignment: .bottom)
-      .padding(.leading, edgeLeading)
-      .padding(.trailing, edgeTrailing)
-      .padding(.bottom, controlsBottom)
+      .frame(maxWidth: row.maxWidth, maxHeight: .infinity, alignment: .bottomTrailing)
+      .frame(maxWidth: .infinity)
+      .padding(.horizontal, row.edge)
+      .padding(.bottom, row.bottom)
     }
   }
 
-  /// Each button's own glass (iPad, Mac); on a phone the buttons are segments of one capsule.
-  /// Clear glass, as AVKit's own small controls (its player dims the video under them).
-  private var buttonGlass: Glass { isPhone ? .identity : .clear.interactive() }
-  private var clusterGlass: Glass { isPhone ? .clear.interactive() : .identity }
-  /// AVKit's glyph size and weight (its audio / subtitles icons).
-  static let glyph = Font.system(size: 20, weight: .medium)
-  /// On AVKit's lines: its title and scrubber (20 pt from the edge upright and on iPad), its audio / subtitles
-  /// capsule (iPad 12 pt; on a phone on its side its scrubber's right end).
-  private var edgeLeading: CGFloat { isPhone && !isPhonePortrait ? 0 : 20 }
-  /// A phone on its side: AVKit's bar keeps 38 pt from the screen edge, inside the 62 pt safe area, hence −24.
-  private var edgeTrailing: CGFloat { isPhonePortrait ? 20 : isPhone ? -24 : 12 }
-  /// Above AVKit's bottom block (title with its subtitle, the audio / subtitles capsule, the scrubber), from the
-  /// safe area. Measured on an iPhone 18 Pro and an iPad; see testPlayerNextEpisodeAndControlsClearOfSystemControls.
-  private var controlsBottom: CGFloat { isPhonePortrait ? 140 : isPhone ? 101 : 122 }
-  /// The row's height plus the gap to the cards above it.
-  private static let controlsRowRoom: CGFloat = 56
+  /// What is playing; takes the width the buttons leave.
+  private var titleBlock: some View {
+    let lines = playerManager.titleLines
+    return VStack(alignment: .leading, spacing: 1) {
+      if let title = lines.title { Text(verbatim: title).font(.system(size: 20, weight: .bold)) }
+      if let subtitle = lines.subtitle {
+        Text(verbatim: subtitle).font(.system(size: 13)).foregroundStyle(.white.opacity(0.75))
+      }
+    }
+    .lineLimit(1)
+    .foregroundStyle(.white)
+    .frame(maxWidth: .infinity, minHeight: isPhonePortrait ? 0 : row.height, alignment: .leading)
+    // Touches between the buttons are the video's.
+    .allowsHitTesting(false)
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("player.title")
+  }
 
-  /// «Предыдущая серия»: icon only, shown only when there is one (it is the rarer action).
+  private var row: PlayerRowLayout { .current(isPhone: isPhone, isPortrait: isPhonePortrait) }
+
+  /// A movie with one quality and one audio track needs no capsule (a phone has the rotate button).
+  private var hasSegments: Bool { isPhone || playerManager.showId != nil || !menus.isEmpty }
+
+  /// A segment of the capsule.
+  private func segment(_ symbol: String) -> some View {
+    Image(systemName: symbol)
+      .font(row.glyph)
+      .frame(width: row.segment, height: row.height)
+      .contentShape(Rectangle())
+  }
+
+  /// A round button beside the capsule.
+  private func circle(_ symbol: String) -> some View {
+    Image(systemName: symbol)
+      .font(row.glyph)
+      .frame(width: row.height, height: row.height)
+      .contentShape(Circle())
+      .glassEffect(.clear.interactive(), in: .circle)
+  }
+
+  /// «Предыдущая серия»: shown only when there is one (it is the rarer action).
   @ViewBuilder
   var previousEpisodeButton: some View {
-    if !isPhone, playerManager.showId != nil, let previous = playerManager.previousEpisode {
-      Button { playerManager.skipToPreviousEpisode() } label: {
-        Image(systemName: "backward.end")
-          .font(Self.glyph)
-          .frame(width: 44, height: 44)
-          .contentShape(Circle())
-          .glassEffect(.clear.interactive(), in: .circle)
-      }
-      .buttonStyle(.plain)
-      .foregroundStyle(.white)
-      .accessibilityLabel(Text("Player_PreviousEpisode"))
-      .accessibilityValue(Text(verbatim: "S\(previous.seasonNumber ?? 1)E\(previous.number)"))
-      .accessibilityIdentifier("player.previous")
-      .help(Text("Player_PreviousEpisode"))
+    if playerManager.showId != nil, let previous = playerManager.previousEpisode {
+      Button { playerManager.skipToPreviousEpisode() } label: { circle("backward.end.fill") }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .accessibilityLabel(Text("Player_PreviousEpisode"))
+        .accessibilityValue(Text(verbatim: "S\(previous.seasonNumber ?? 1)E\(previous.number)"))
+        .accessibilityIdentifier("player.previous")
+        .help(Text("Player_PreviousEpisode"))
     }
   }
 
-  /// «Следующая серия»: series only, like «Серии». Without one (last episode, offline without the next one
-  /// downloaded) it is disabled on iPad / Mac and left out of the phone's capsule; gone while the countdown or end
-  /// card already offers it.
+  /// «Следующая серия»: only when there is one, and not while the countdown or end card already offers it.
   @ViewBuilder
   var nextEpisodeButton: some View {
-    if playerManager.showId != nil, playerManager.nextEpisodeOffer == nil, !showsEndCard,
-       !isPhone || playerManager.hasNextEpisode {
-      Button { playerManager.skipToNextEpisode() } label: {
-        if isPhone {
-          Image(systemName: "forward.end")
-            .font(Self.glyph)
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-        } else {
-          Label { Text("Player_NextEpisode") } icon: { Image(systemName: "forward.end").font(Self.glyph) }
-            .font(.body.weight(.semibold))
-            .padding(.horizontal, 16)
-            
-            .frame(minHeight: 44)
-            .glassEffect(.clear.interactive(), in: .capsule)
-        }
-      }
-      .buttonStyle(.plain)
-      .foregroundStyle(.white)
-      .disabled(!playerManager.hasNextEpisode)
-      .opacity(playerManager.hasNextEpisode ? 1 : 0.4)
-      .accessibilityLabel(Text("Player_NextEpisode"))
-      .accessibilityIdentifier("player.next")
-      .help(Text("Player_NextEpisode"))
+    if playerManager.showId != nil, playerManager.hasNextEpisode, playerManager.nextEpisodeOffer == nil, !showsEndCard {
+      Button { playerManager.skipToNextEpisode() } label: { circle("forward.end.fill") }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .accessibilityLabel(Text("Player_NextEpisode"))
+        .accessibilityIdentifier("player.next")
+        .help(Text("Player_NextEpisode"))
     }
   }
 
-  /// «Episodes»: series only; opens the panel at the right edge and pauses the video under it.
+  /// «Серии»: series only; opens the panel at the right edge and pauses the video under it.
   @ViewBuilder
   var episodesButton: some View {
     if playerManager.showId != nil {
-      Button { openEpisodes() } label: {
-        if isPhone {
-          // Phone: a segment of the capsule, so the row stays clear of AVKit's ⟲ ▶ ⟳.
-          Image(systemName: "list.bullet")
-            .font(Self.glyph)
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-        } else {
-          Label { Text("Player_Episodes") } icon: { Image(systemName: "list.bullet").font(Self.glyph) }
-            .font(.body.weight(.semibold))
-            .padding(.horizontal, 16)
-            
-            .frame(minHeight: 44)
-            .glassEffect(.clear.interactive(), in: .capsule)
-        }
-      }
-      .buttonStyle(.plain)
-      .foregroundStyle(.white)
-      .accessibilityLabel(Text("Player_Episodes"))
-      .accessibilityIdentifier("player.episodes.open")
+      Button { openEpisodes() } label: { segment("list.bullet") }
+        .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .accessibilityLabel(Text("Player_Episodes"))
+        .accessibilityIdentifier("player.episodes.open")
+        .help(Text("Player_Episodes"))
     }
   }
 
@@ -386,10 +359,7 @@ struct PlayerView: View {
   private var rotateButton: some View {
     if isPhone {
       Button { toggleRotation() } label: {
-        Image(systemName: isPhonePortrait ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left")
-          .font(Self.glyph)
-          .frame(width: 44, height: 44)
-          .contentShape(Rectangle())
+        segment(isPhonePortrait ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left")
       }
       .buttonStyle(.plain)
       .foregroundStyle(.white)
@@ -473,89 +443,32 @@ struct PlayerView: View {
     navigationState.push(.episodes(show))
   }
 
-  private static func clock(_ seconds: TimeInterval) -> String {
-    let total = Int(seconds.rounded(.up))
-    return String(format: "%d:%02d", total / 60, total % 60)
-  }
-
-  /// Quality, audio, subtitles, speed, the next episode and the sleep timer: one menu, as in the mockup.
-  var settingsMenu: some View {
-    Menu {
-      Button { playerManager.startOver() } label: {
-        Label("Player_StartOver", systemImage: "gobackward")
-      }
-      .accessibilityIdentifier("player.settings.startOver")
-      if !playerManager.qualities.isEmpty {
-        Menu {
-          Picker(selection: Binding(get: { playerManager.selectedQuality },
-                                    set: { playerManager.selectQuality($0) })) {
-            Text("Quality_Auto").tag(String?.none)
-            ForEach(playerManager.qualities, id: \.self) { Text($0).tag(String?.some($0)) }
-          } label: { EmptyView() }
-          .pickerStyle(.inline)
-        } label: {
-          Label("Player_Settings_Quality", systemImage: "4k.tv")
-          Text(playerManager.selectedQuality ?? String(localized: "Quality_Auto"))
-        }
-      }
-      // The same lists as in the Apple TV's bar; AVKit's own button is off (`OwnMenusAsset`).
-      ForEach(trackMenus, id: \.kind) { trackMenu($0) }
-      Menu {
-        Picker(selection: Binding(get: { playerManager.playbackSpeed },
-                                  set: { playerManager.setPlaybackSpeed($0) })) {
-          ForEach(PlaybackSpeedPreference.speeds, id: \.self) { Text(PlayerManager.speedName($0)).tag($0) }
-        } label: { EmptyView() }
-        .pickerStyle(.inline)
-      } label: {
-        Label("Player_Settings_Speed", systemImage: "gauge.with.dots.needle.33percent")
-        Text(PlayerManager.speedName(playerManager.playbackSpeed))
-      }
-      Section {
-        if playerManager.hasNextEpisode {
-          Toggle(isOn: $autoplayNext) {
-            Label("Player_Settings_Autoplay", systemImage: "forward.end")
-          }
-          .accessibilityIdentifier("player.autoplay")
-        }
-        sleepTimerOptions
-      }
-    } label: {
-      Image(systemName: "slider.horizontal.3")
-        .font(Self.glyph)
-        .frame(width: 44, height: 44)
-        .contentShape(Rectangle())
-        .glassEffect(buttonGlass, in: .circle)
-    }
-    // Only our glass circle: a Mac drew its popup bezel and a chevron beside it.
-    .menuStyle(.button)
-    .buttonStyle(.plain)
-    .menuIndicator(.hidden)
-    // The menu opens upwards and would turn its lists over; the order is the Apple TV's.
-    .menuOrder(.fixed)
-    .foregroundStyle(.white)
-    .accessibilityIdentifier("player.settings")
-    .accessibilityLabel(Text("Player_Settings"))
-  }
-
-  private var trackMenus: [PlayerMenuGroup] {
-    PlayerTransportMenu.groups(for: PlayerMenuInput(audioTracks: playerManager.audioOptions,
+  /// «Озвучка», «Качество», «Субтитры»: the same menus as in the Apple TV's bar; AVKit's own button is off
+  /// (`OwnMenusAsset`).
+  private var menus: [PlayerMenuGroup] {
+    PlayerTransportMenu.groups(for: PlayerMenuInput(qualities: playerManager.qualities,
+                                                    selectedQuality: playerManager.selectedQuality,
+                                                    audioTracks: playerManager.audioOptions,
                                                     selectedAudio: playerManager.selectedAudio,
                                                     subtitleTracks: playerManager.subtitleOptions,
                                                     selectedSubtitle: playerManager.selectedSubtitle))
-      .filter { $0.kind == .audio || $0.kind == .subtitles }
   }
 
-  /// «Озвучка» or «Субтитры»: every track of the stream, under its language when there are several.
-  private func trackMenu(_ group: PlayerMenuGroup) -> some View {
-    let isAudio = group.kind == .audio
+  /// Every item, under its language when there are several.
+  private func menu(_ group: PlayerMenuGroup) -> some View {
+    let (title, symbol, identifier): (LocalizedStringKey, String, String) = switch group.kind {
+    case .audio: ("Player_Settings_Audio", "waveform", "player.audio")
+    case .quality: ("Player_Settings_Quality", "sparkles.tv", "player.quality")
+    case .subtitles: ("Player_Settings_Subtitles", "captions.bubble", "player.subtitles")
+    }
     var sections: [PlayerMenuSection?] = []
     for item in group.items where !sections.contains(item.section) { sections.append(item.section) }
     return Menu {
       ForEach(sections, id: \.self) { section in
         Section {
           ForEach(group.items.filter { $0.section == section }) { item in
-            Toggle(isOn: Binding(get: { item.isChecked }, set: { _ in selectTrack(item.action) })) {
-              Text(verbatim: Self.trackTitle(item.title))
+            Toggle(isOn: Binding(get: { item.isChecked }, set: { _ in select(item.action) })) {
+              Text(verbatim: Self.name(item.title))
             }
           }
         } header: {
@@ -566,76 +479,33 @@ struct PlayerView: View {
           }
         }
       }
-    } label: {
-      Label(isAudio ? "Player_Settings_Audio" : "Player_Settings_Subtitles",
-            systemImage: isAudio ? "person.wave.2" : "captions.bubble")
-      if let current = group.items.first(where: \.isChecked) { Text(verbatim: Self.trackTitle(current.title)) }
-    }
-    .accessibilityIdentifier(isAudio ? "player.audio" : "player.subtitles")
+    } label: { segment(symbol) }
+      .menuStyle(.button)
+      .buttonStyle(.plain)
+      // Only our glyph: a Mac drew its popup bezel and a chevron beside it.
+      .menuIndicator(.hidden)
+      // The menu opens upwards and would turn its list over; the order is the Apple TV's.
+      .menuOrder(.fixed)
+      .foregroundStyle(.white)
+      .accessibilityLabel(Text(title))
+      .accessibilityValue(Text(verbatim: group.items.first(where: \.isChecked).map { Self.name($0.title) } ?? ""))
+      .accessibilityIdentifier(identifier)
+      .help(Text(title))
   }
 
-  private func selectTrack(_ action: PlayerMenuAction) {
+  private func select(_ action: PlayerMenuAction) {
     switch action {
+    case .quality(let quality): playerManager.selectQuality(quality)
     case .audio(let index): playerManager.selectAudio(index)
     case .subtitle(let index): playerManager.selectSubtitle(index)
-    default: break
     }
   }
 
-  private static func trackTitle(_ title: PlayerMenuTitle) -> String {
+  private static func name(_ title: PlayerMenuTitle) -> String {
     switch title {
-    case .audioTrack(let name), .subtitleTrack(let name): name
+    case .audioTrack(let name), .subtitleTrack(let name), .qualityLabel(let name): name
+    case .qualityAuto: String(localized: "Quality_Auto")
     default: String(localized: "Player_Settings_Off")
-    }
-  }
-
-  /// Sleep timer: fixed durations, "until the end of the episode / movie" and off.
-  var sleepTimerOptions: some View {
-    Menu {
-      ForEach([10, 15, 20, 30, 60], id: \.self) { minutes in
-        Button { playerManager.setSleepTimer(.minutes(minutes)) } label: {
-          Text("Player_SleepTimer_Minutes \(minutes)")
-        }
-      }
-      Button { playerManager.setSleepTimer(.endOfItem) } label: {
-        Text(playerManager.isPlayingEpisode ? "Player_SleepTimer_EndEpisode" : "Player_SleepTimer_EndMovie")
-      }
-      if playerManager.sleepTimer.isActive {
-        Button(role: .destructive) { playerManager.setSleepTimer(nil) } label: {
-          Text("Player_SleepTimer_Off")
-        }
-      }
-    } label: {
-      Label("Player_SleepTimer", systemImage: "moon.zzz")
-      Text(playerManager.sleepTimer.isActive ? "Player_Settings_On" : "Player_Settings_Off")
-    }
-    .accessibilityIdentifier("player.sleepTimer")
-  }
-
-  /// A running sleep timer shows its countdown beside the menu; a tap offers to switch it off.
-  @ViewBuilder
-  var sleepTimerBadge: some View {
-    if playerManager.sleepTimer.isActive {
-      Menu {
-        Button(role: .destructive) { playerManager.setSleepTimer(nil) } label: { Text("Player_SleepTimer_Off") }
-      } label: {
-        HStack(spacing: 6) {
-          Image(systemName: "moon.zzz.fill")
-          if let deadline = playerManager.sleepTimer.deadline {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-              Text(Self.clock(max(deadline.timeIntervalSince(context.date), 0)))
-                .monospacedDigit()
-            }
-          }
-        }
-        .font(.body.weight(.semibold))
-        .padding(.horizontal, 12)
-        .frame(minHeight: 44)
-        .glassEffect(.clear.interactive(), in: .capsule)
-      }
-      .foregroundStyle(.white)
-      .accessibilityIdentifier("player.sleepTimer.active")
-      .accessibilityLabel(Text("Player_SleepTimer"))
     }
   }
 
@@ -644,7 +514,7 @@ struct PlayerView: View {
     playerManager.playbackEnded && playerManager.nextEpisodeOffer == nil && !playerManager.isPictureInPictureActive
   }
 
-  /// "Start over" capsule, "next episode" card and end card, above the native transport bar. Only they take touches.
+  /// «Продолжить с X», the "next episode" card and end card, above the native transport bar. Only they take touches.
   var bottomOverlays: some View {
     VStack(alignment: cardsAtTop ? .center : .trailing, spacing: 12) {
       if !cardsAtTop { Spacer(minLength: 0) }
@@ -665,23 +535,22 @@ struct PlayerView: View {
                               onDismiss: { playerManager.dismissResumeOffer() })
           .motionTransition(.move(edge: .trailing).combined(with: .opacity))
       }
-      // «С начала» is no floating capsule on iOS / Mac (it crowded the controls): it is the first item of ⚙.
     }
-    .frame(maxWidth: cardsAtTop ? 340 : .infinity, maxHeight: .infinity,
+    .frame(maxWidth: cardsAtTop ? 340 : row.maxWidth, maxHeight: .infinity,
            alignment: cardsAtTop ? .top : .bottomTrailing)
-    .frame(maxWidth: .infinity, alignment: cardsAtTop ? .center : .trailing)
-    .padding(.trailing, cardsAtTop ? 0 : edgeTrailing)
+    .frame(maxWidth: .infinity)
+    .padding(.horizontal, cardsAtTop ? 0 : row.edge)
     // On the line of AVKit's top row (✕, volume).
     .padding(.top, cardsAtTop ? 24 : 0)
     // Over the controls row (kept in place while the row is hidden, so cards do not jump).
-    .padding(.bottom, cardsAtTop ? 0 : metrics.showsPlayerOverlays ? controlsBottom + Self.controlsRowRoom : 110)
+    .padding(.bottom, cardsAtTop ? 0 : row.bottom + row.height + (isPhonePortrait ? 60 : 12))
   }
 
   /// A phone on its side has no room for the cards between AVKit's ⟲ ▶ ⟳ and its bottom block: they go to the top
   /// middle, between AVKit's ✕ / PiP / AirPlay and its volume button.
   private var cardsAtTop: Bool { isPhone && !isPhonePortrait }
 
-  /// Feedback of the double tap / long press gestures; never takes touches and fades after a moment.
+  /// Feedback of the double tap gestures; never takes touches and fades after a moment.
   @ViewBuilder
   var gestureHUDOverlay: some View {
     if let hud = playerManager.gestureHUD {
@@ -692,8 +561,6 @@ struct PlayerView: View {
           switch hud {
           case .seek(let seconds):
             Label("Player_SeekBack \(abs(seconds))", systemImage: seconds < 0 ? "gobackward" : "goforward")
-          case .speedBoost:
-            Label("2×", systemImage: "forward.fill")
           }
         }
         .font(.title3.weight(.semibold))
@@ -701,14 +568,13 @@ struct PlayerView: View {
         .padding(.vertical, 12)
         .glassEffect(.regular, in: .capsule)
         .accessibilityIdentifier("player.hud")
-        if isBack || hud == .speedBoost { Spacer() }
+        if isBack { Spacer() }
       }
       .padding(.horizontal, 60)
       .frame(maxHeight: .infinity)
       .allowsHitTesting(false)
       .transition(.opacity)
       .task(id: hud) {
-        guard hud != .speedBoost else { return }
         try? await Task.sleep(for: .milliseconds(700))
         if playerManager.gestureHUD == hud { playerManager.gestureHUD = nil }
       }

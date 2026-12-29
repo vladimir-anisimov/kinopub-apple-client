@@ -234,11 +234,6 @@ class DownloadsCatalog {
     refresh()
   }
 
-  func setWiFiOnly(_ value: Bool) {
-    downloadManager.isWiFiOnly = value
-    syncWiFiOnly()
-  }
-
   private func syncWiFiOnly() {
     let value = downloadManager.isWiFiOnly
     if value != isWiFiOnly { isWiFiOnly = value }

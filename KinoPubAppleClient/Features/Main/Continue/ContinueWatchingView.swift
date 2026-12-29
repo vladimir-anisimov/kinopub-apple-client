@@ -33,11 +33,6 @@ struct ContinueItem: Identifiable, Hashable, Codable {
   var episodeAccessibilityLabel: String? { episode.map { EpisodeLabel.full(season: $0.season, episode: $0.episode) } }
 }
 
-extension Notification.Name {
-  /// Posted when the hidden titles on Home were reset, so «Продолжить» and «Новые серии» reload.
-  static let continueHiddenChanged = Notification.Name("continueHiddenChanged")
-}
-
 /// Title details of the first «Продолжить» cards, loaded in the background so a tap starts the player at once
 /// instead of waiting for `/items/{id}` (slow on a flaky backend). In memory only; short-lived.
 @MainActor
@@ -53,6 +48,8 @@ final class ContinueDetailsCache {
   }
 
   func store(_ item: MediaItem) { entries[item.id] = (item, Date()) }
+
+  func remove(_ id: Int) { entries[id] = nil }
 
   /// The details of a title: from memory, or from the request already running for it (a tap during the prefetch
   /// waits for that one instead of sending a second), or from a new request. nil when the request failed.
@@ -102,7 +99,6 @@ final class ContinueWatchingModel {
   /// The card being opened (details are loading): shows a spinner and ignores further taps.
   private(set) var openingId: Int?
   private var prefetchTask: Task<Void, Never>?
-  private let hidden: ContinueHiddenStore
 
   /// The last shelf, shown in the first frame while the (slow) requests run again.
   private let snapshot = SnapshotCache<[ContinueItem]>(name: "continue", maxAge: 3 * 24 * 3600)
@@ -116,12 +112,9 @@ final class ContinueWatchingModel {
   /// view, so a lazy stack that drops the view does not bring the skeleton back.
   var isFirstLoadPending: Bool { items.isEmpty && !loaded && !gaveUp }
 
-  init(hidden: ContinueHiddenStore = HiddenTitles.continueWatching) {
-    self.hidden = hidden
+  init() {
     if let saved = snapshot.load(accountKey: RecoAccountEpoch.current()) {
-      let entries = saved.value.map(\.entry)
-      let visible = Set(ContinueHidden.filter(entries, marks: hidden.marks()).visible.map(\.item.id))
-      items = saved.value.filter { visible.contains($0.id) }
+      items = saved.value
       staleSince = saved.savedAt
     }
   }
@@ -149,14 +142,14 @@ final class ContinueWatchingModel {
     await open(item)
   }
 
-  /// Hides a card on the user's devices (the server history is untouched). It returns by itself once the user
-  /// really watches more of the title.
-  func hide(_ item: ContinueItem) {
-    hidden.hide(item.id, ContinueHidden.mark(for: item.entry, now: .now))
+  /// «Не смотрю»: the server has forgotten the title.
+  func remove(_ id: Int) {
     withAnimation(.snappy) {
-      items.removeAll { $0.id == item.id }
-      allEntries.removeAll { $0.id == item.id }
+      items.removeAll { $0.id == id }
+      allEntries.removeAll { $0.id == id }
     }
+    snapshot.save(items, accountKey: RecoAccountEpoch.current())
+    NotificationCenter.default.post(name: .watchStatusSourcesChanged, object: nil)
   }
 
   /// `token` changes on pull-to-refresh / player close; `.task(id:)` re-runs on every appearance, so only a new
@@ -196,9 +189,7 @@ final class ContinueWatchingModel {
 
     // Newest entry per title only.
     var seen = Set<Int>()
-    let newest = history.filter { seen.insert($0.item.id).inserted }
-    let (visible, revived) = ContinueHidden.filter(newest, marks: hidden.marks())
-    hidden.unhide(revived)
+    let visible = history.filter { seen.insert($0.item.id).inserted }
     let unique = visible.prefix(12)
     // «Все»: every started title, one row each (the first twelve also get the next-episode check below).
     allEntries = visible.map { ContinueItem(entry: $0, episode: Self.episode(for: $0), progress: Self.progress(for: $0)) }
@@ -250,8 +241,7 @@ final class ContinueWatchingModel {
     guard let more = try? await SharedHistory.fetchSecondPage(content: content, firstPage: firstPage), !more.isEmpty,
           !Task.isCancelled else { return }
     var seen = Set(firstPage.map(\.item.id))
-    let newest = more.filter { seen.insert($0.item.id).inserted }
-    let (visible, _) = ContinueHidden.filter(newest, marks: hidden.marks())
+    let visible = more.filter { seen.insert($0.item.id).inserted }
     guard !visible.isEmpty else { return }
     let extra = visible.map { ContinueItem(entry: $0, episode: Self.episode(for: $0), progress: Self.progress(for: $0)) }
     allEntries += extra.filter { item in !allEntries.contains { $0.id == item.id } }
@@ -291,9 +281,6 @@ final class ContinueWatchingModel {
       guard case .show(let fraction) = ContinueMovies.progress(watch: watch, fallback: fallback) else { continue }
       let time = watch.item.videos?.first?.time
       let entry = fallback ?? ContinueMovies.entry(for: movie, time: time)
-      let (visible, revived) = ContinueHidden.filter([entry], marks: hidden.marks())
-      hidden.unhide(revived)
-      guard !visible.isEmpty else { continue }
       items.append(ContinueItem(entry: entry, episode: nil, progress: fraction))
     }
     if items.count > Self.maxItems { items.removeLast(items.count - Self.maxItems) }
@@ -386,7 +373,8 @@ struct ContinueWatchingView: View {
       }
     }
     .animation(.easeOut(duration: 0.25), value: model.isFirstLoadPending)
-    .onReceive(NotificationCenter.default.publisher(for: .continueHiddenChanged)) { _ in
+    .onStoppedWatching { model.remove($0) }
+    .onReceive(NotificationCenter.default.publisher(for: .startedWatching)) { _ in
       Task { await model.load(content: content, actions: actions, token: reloadKey, force: true) }
     }
     .onReceive(NotificationCenter.default.publisher(for: .networkRestored)) { _ in
@@ -575,11 +563,11 @@ enum ContinueTimeLeft {
 
 
 extension ContinueItem {
-  /// The menu of every «Продолжить» entry (Home cards and «Все» rows): the shared title actions plus «Убрать».
-  func titleMenu(hide: @escaping () -> Void) -> TitleMenu {
+  /// The menu of every «Продолжить» entry (Home cards and «Все» rows): the shared title actions plus «Не смотрю».
+  var titleMenu: TitleMenu {
     TitleMenu(subject: TitleSubject(id: id, isSeries: entry.isSeries, title: displayTitle, isStarted: true),
               idPrefix: "continueWatching",
-              extras: [.custom("hide", "Continue_Hide", "eye.slash", role: .destructive, hide)])
+              stopsWatching: true)
   }
 
   /// Art for a whole screen: the title's wide picture before the frame of the episode, which is small.

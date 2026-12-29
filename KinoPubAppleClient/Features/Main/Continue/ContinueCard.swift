@@ -90,7 +90,7 @@ struct ContinueCard: View {
     .modifier(ContinueCardAccessibility(label: [title(item), subtitle(item, spoken: true), ratings.spokenText()]
                                           .compactMap { $0 }.joined(separator: ", "),
                                         progress: item.progress,
-                                        menu: item.titleMenu(hide: { model.hide(item) })))
+                                        menu: item.titleMenu))
     // Outside the card's button, so a tap on it opens the menu instead of playing.
     .overlay(alignment: .topTrailing) {
       moreMenu
@@ -109,7 +109,7 @@ struct ContinueCard: View {
   }
 
   private var moreMenu: some View {
-    TitleActionsMenu(item.titleMenu(hide: { model.hide(item) })) {
+    TitleActionsMenu(item.titleMenu) {
       Image(systemName: "ellipsis")
         .font(.subheadline.weight(.bold))
         .foregroundStyle(.white)
